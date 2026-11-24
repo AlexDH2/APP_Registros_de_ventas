@@ -28,6 +28,7 @@ import {
   QrCode,
   Copy,
   Check,
+  FileSpreadsheet,
 } from 'lucide-react-native';
 import { fonts } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
@@ -43,6 +44,8 @@ import {
   fetchEventoActivo,
   fetchMetricasYVentas,
   emitirVentaEntradas,
+  exportarVentasEventoAExcel,
+  FormatoReporte,
 } from '../lib/entradasService';
 import { supabase } from '../lib/supabase';
 import EventoHeaderCard from '../components/entradas/EventoHeaderCard';
@@ -51,6 +54,7 @@ import MisVentasTab from '../components/entradas/MisVentasTab';
 import CuadreCajaTab from '../components/entradas/CuadreCajaTab';
 import VentaExitosaModal from '../components/entradas/VentaExitosaModal';
 import ModalVerComprobante from '../components/entradas/admin/ModalVerComprobante';
+import { ModalDescargarReporte } from '../components/entradas/ModalDescargarReporte';
 
 export default function EntradasVentaScreen() {
   const { theme } = useAppTheme();
@@ -67,6 +71,9 @@ export default function EntradasVentaScreen() {
   // Datos en Vivo desde la Base de Datos
   const [evento, setEvento] = useState<Evento | null>(null);
   const [misVentas, setMisVentas] = useState<VentaEntrada[]>([]);
+  const [todasVentas, setTodasVentas] = useState<VentaEntrada[]>([]);
+  const [exportandoExcel, setExportandoExcel] = useState<boolean>(false);
+  const [modalReporteVisible, setModalReporteVisible] = useState<boolean>(false);
   const [metricas, setMetricas] = useState<MetricasVentas>({
     misEntradas: 0,
     miTotal: 0,
@@ -140,13 +147,14 @@ export default function EntradasVentaScreen() {
 
       if (ev) {
         // 2. Obtener Métricas y Ventas
-        const { metricas: m, misVentas: mv } = await fetchMetricasYVentas(
+        const { metricas: m, misVentas: mv, todasVentas: tv } = await fetchMetricasYVentas(
           ev.id,
           nombreActual,
           ev.aforo_maximo
         );
         setMetricas(m);
         setMisVentas(mv);
+        setTodasVentas(tv || []);
       }
     } catch (e: any) {
       console.error('Error al cargar datos de entradas:', e);
@@ -170,13 +178,14 @@ export default function EntradasVentaScreen() {
 
       // Recargar métricas y ventas actualizadas desde la base de datos
       if (evento) {
-        const { metricas: m, misVentas: mv } = await fetchMetricasYVentas(
+        const { metricas: m, misVentas: mv, todasVentas: tv } = await fetchMetricasYVentas(
           evento.id,
           colaboradorNombre,
           evento.aforo_maximo
         );
         setMetricas(m);
         setMisVentas(mv);
+        setTodasVentas(tv || []);
       }
     } catch (err: any) {
       Alert.alert('Error al emitir boletos', err.message || 'No se pudo registrar la venta.');
@@ -197,16 +206,45 @@ export default function EntradasVentaScreen() {
       setColaboradorNombre(limpio);
       await AsyncStorage.setItem('usuario_nombre', limpio);
       if (evento) {
-        const { metricas: m, misVentas: mv } = await fetchMetricasYVentas(
+        const { metricas: m, misVentas: mv, todasVentas: tv } = await fetchMetricasYVentas(
           evento.id,
           limpio,
           evento.aforo_maximo
         );
         setMetricas(m);
         setMisVentas(mv);
+        setTodasVentas(tv || []);
       }
     }
     setModalEditarNombreVisible(false);
+  };
+
+  const handleAbrirModalReporte = () => {
+    if (!evento) {
+      Alert.alert('Aviso', 'No hay un evento activo seleccionado.');
+      return;
+    }
+    const listaParaExportar = todasVentas.length > 0 ? todasVentas : misVentas;
+    if (listaParaExportar.length === 0) {
+      Alert.alert('Sin Ventas', 'Aún no hay ventas registradas para este evento.');
+      return;
+    }
+    setModalReporteVisible(true);
+  };
+
+  const handleDescargarFormato = async (formato: FormatoReporte) => {
+    if (!evento) return;
+    const listaParaExportar = todasVentas.length > 0 ? todasVentas : misVentas;
+    setExportandoExcel(true);
+    try {
+      await exportarVentasEventoAExcel(evento, listaParaExportar, formato);
+      setModalReporteVisible(false);
+    } catch (err: any) {
+      console.error('Error al exportar reporte:', err);
+      Alert.alert('Error', err?.message || 'No se pudo generar el archivo.');
+    } finally {
+      setExportandoExcel(false);
+    }
   };
 
   const puedeVerCuadre = Boolean(
@@ -236,6 +274,25 @@ export default function EntradasVentaScreen() {
             </TouchableOpacity>
 
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                style={[
+                  styles.excelHeaderBtn,
+                  (exportandoExcel || loading) && { opacity: 0.7 },
+                ]}
+                onPress={handleAbrirModalReporte}
+                disabled={exportandoExcel || loading}
+                activeOpacity={0.8}
+              >
+                {exportandoExcel ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <FileSpreadsheet size={15} color="#ffffff" />
+                    <Text style={styles.excelHeaderBtnText}>Descargar Reporte</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
               <TouchableOpacity
                 style={[
                   styles.qrHeaderBtn,
@@ -365,6 +422,7 @@ export default function EntradasVentaScreen() {
               loading={loading}
               onRefresh={cargarDatos}
               onVerComprobante={setComprobanteUrlModal}
+              onExportarExcel={handleAbrirModalReporte}
               theme={theme}
               isDesktop={isDesktop}
             />
@@ -383,6 +441,15 @@ export default function EntradasVentaScreen() {
           </View>
         )}
       </KeyboardAvoidingView>
+
+      {/* Modal para Elegir Formato de Reporte (Excel o Google Sheets) */}
+      <ModalDescargarReporte
+        visible={modalReporteVisible}
+        onClose={() => setModalReporteVisible(false)}
+        onSeleccionarFormato={handleDescargarFormato}
+        cargando={exportandoExcel}
+        totalEntradas={(todasVentas.length > 0 ? todasVentas : misVentas).filter((v) => v.estado !== 'ANULADA').reduce((acc, v) => acc + (Number(v.cantidad) || 1), 0)}
+      />
 
       {/* Modal de Éxito al Emitir Ticket */}
       <VentaExitosaModal
@@ -599,6 +666,20 @@ const styles = StyleSheet.create({
   },
   refreshIconBtn: {
     padding: 8,
+  },
+  excelHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#16a34a',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  excelHeaderBtnText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontFamily: fonts.bold,
   },
   qrHeaderBtn: {
     flexDirection: 'row',

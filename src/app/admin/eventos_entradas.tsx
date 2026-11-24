@@ -22,6 +22,7 @@ import {
   CheckCircle2,
   History,
   PlayCircle,
+  FileSpreadsheet,
 } from 'lucide-react-native';
 import { fonts } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
@@ -39,6 +40,8 @@ import {
   crearNuevoEventoYFinalizarAnteriores,
   activarEvento,
   anularVentaEntrada,
+  exportarVentasEventoAExcel,
+  FormatoReporte,
 } from '../../lib/entradasService';
 import EventoHeaderCard from '../../components/entradas/EventoHeaderCard';
 import AdminResumenCards from '../../components/entradas/admin/AdminResumenCards';
@@ -46,6 +49,7 @@ import MonitorColaboradores from '../../components/entradas/admin/MonitorColabor
 import AuditoriaVentas from '../../components/entradas/admin/AuditoriaVentas';
 import ModalConfigEvento from '../../components/entradas/admin/ModalConfigEvento';
 import ModalVerComprobante from '../../components/entradas/admin/ModalVerComprobante';
+import { ModalDescargarReporte } from '../../components/entradas/ModalDescargarReporte';
 
 export default function AdminEventosEntradasScreen() {
   const { theme } = useAppTheme();
@@ -68,6 +72,8 @@ export default function AdminEventosEntradasScreen() {
   const [modalConfigVisible, setModalConfigVisible] = useState<boolean>(false);
   const [modalModoCreacion, setModalModoCreacion] = useState<boolean>(false);
   const [comprobanteUrlGrande, setComprobanteUrlGrande] = useState<string | null>(null);
+  const [exportandoExcel, setExportandoExcel] = useState<boolean>(false);
+  const [modalReporteVisible, setModalReporteVisible] = useState<boolean>(false);
 
   const cargarDatosEventoEspecifico = async (ev: Evento | null) => {
     setEvento(ev);
@@ -235,9 +241,39 @@ export default function AdminEventosEntradasScreen() {
     }
   };
 
+  const handleAbrirModalReporte = () => {
+    if (!evento) {
+      Alert.alert('Aviso', 'Selecciona un evento primero para exportar sus ventas.');
+      return;
+    }
+    if (ventas.length === 0) {
+      Alert.alert(
+        'Sin Ventas',
+        `No hay ventas de entradas registradas para el evento "${evento.nombre}".`
+      );
+      return;
+    }
+    setModalReporteVisible(true);
+  };
+
+  const handleDescargarFormato = async (formato: FormatoReporte) => {
+    if (!evento) return;
+    setExportandoExcel(true);
+    try {
+      await exportarVentasEventoAExcel(evento, ventas, formato);
+      setModalReporteVisible(false);
+    } catch (error: any) {
+      console.error('Error al exportar ventas:', error);
+      Alert.alert('Error', error?.message || 'No se pudo generar el archivo.');
+    } finally {
+      setExportandoExcel(false);
+    }
+  };
+
   const eventoActivoActual = todosEventos.find((e) => e.estado === 'ACTIVO') || evento;
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
+  const totalEntradasVendidas = metricas.globalEntradas || ventas.filter((v) => v.estado !== 'ANULADA').reduce((acc, v) => acc + (Number(v.cantidad) || 1), 0);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
@@ -258,6 +294,24 @@ export default function AdminEventosEntradasScreen() {
           </View>
 
           <View style={styles.topBarActions}>
+            {evento && (
+              <TouchableOpacity
+                style={styles.actionBtnExcel}
+                onPress={handleAbrirModalReporte}
+                disabled={exportandoExcel || loading}
+                activeOpacity={0.8}
+              >
+                {exportandoExcel ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <FileSpreadsheet size={16} color="#ffffff" />
+                    <Text style={styles.actionBtnExcelText}>Reporte</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            )}
+
             {evento && (
               <TouchableOpacity
                 style={[styles.actionBtn, { backgroundColor: theme.primaryLight }]}
@@ -407,30 +461,60 @@ export default function AdminEventosEntradasScreen() {
           isDesktop={isDesktop}
         />
 
-        {/* Botón destacado para Crear Nuevo Evento */}
-        <TouchableOpacity
-          style={[
-            styles.createEventBtn,
-            {
-              backgroundColor: evento ? theme.card : theme.primary,
-              borderColor: theme.primary,
-              borderWidth: evento ? 1.5 : 0,
-            },
-            isDesktop && styles.createEventBtnDesktop,
-          ]}
-          onPress={abrirModalCrearNuevo}
-          activeOpacity={0.8}
-        >
-          <Plus size={18} color={evento ? theme.primary : '#ffffff'} />
-          <Text
+        {/* Fila de Acciones: Crear Evento & Exportar a Excel */}
+        <View style={[styles.eventActionsRow, isDesktop && styles.eventActionsRowDesktop]}>
+          <TouchableOpacity
             style={[
-              styles.createEventBtnText,
-              { color: evento ? theme.primary : '#ffffff' },
+              styles.createEventBtn,
+              {
+                backgroundColor: evento ? theme.card : theme.primary,
+                borderColor: theme.primary,
+                borderWidth: evento ? 1.5 : 0,
+                flex: isDesktop ? 1 : undefined,
+                marginHorizontal: isDesktop ? 0 : 16,
+              },
             ]}
+            onPress={abrirModalCrearNuevo}
+            activeOpacity={0.8}
           >
-            {evento ? 'Crear Nuevo Evento (Finaliza el actual)' : 'Crear y Activar Primer Evento'}
-          </Text>
-        </TouchableOpacity>
+            <Plus size={18} color={evento ? theme.primary : '#ffffff'} />
+            <Text
+              style={[
+                styles.createEventBtnText,
+                { color: evento ? theme.primary : '#ffffff' },
+              ]}
+            >
+              {evento ? 'Crear Nuevo Evento (Finaliza actual)' : 'Crear y Activar Primer Evento'}
+            </Text>
+          </TouchableOpacity>
+
+          {evento && (
+            <TouchableOpacity
+              style={[
+                styles.exportExcelBtn,
+                {
+                  flex: isDesktop ? 1 : undefined,
+                  marginHorizontal: isDesktop ? 0 : 16,
+                },
+                (exportandoExcel || loading) && { opacity: 0.7 },
+              ]}
+              onPress={handleAbrirModalReporte}
+              disabled={exportandoExcel || loading}
+              activeOpacity={0.8}
+            >
+              {exportandoExcel ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <>
+                  <FileSpreadsheet size={18} color="#ffffff" />
+                  <Text style={styles.exportExcelBtnText}>
+                    Descargar Reporte ({totalEntradasVendidas} entradas vendidas)
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
 
         {/* Resumen Global (4 Tarjetas) */}
         <AdminResumenCards
@@ -456,6 +540,7 @@ export default function AdminEventosEntradasScreen() {
                 ventas={ventas}
                 onVerComprobante={setComprobanteUrlGrande}
                 onAnularVenta={handleAnularVenta}
+                onExportarExcel={handleAbrirModalReporte}
                 theme={theme}
                 isDesktop={true}
               />
@@ -468,6 +553,7 @@ export default function AdminEventosEntradasScreen() {
               ventas={ventas}
               onVerComprobante={setComprobanteUrlGrande}
               onAnularVenta={handleAnularVenta}
+              onExportarExcel={handleAbrirModalReporte}
               theme={theme}
             />
           </>
@@ -498,6 +584,15 @@ export default function AdminEventosEntradasScreen() {
         visible={!!comprobanteUrlGrande}
         imageUrl={comprobanteUrlGrande}
         onClose={() => setComprobanteUrlGrande(null)}
+      />
+
+      {/* Modal para Elegir Formato de Reporte (Excel o Google Sheets) */}
+      <ModalDescargarReporte
+        visible={modalReporteVisible}
+        onClose={() => setModalReporteVisible(false)}
+        onSeleccionarFormato={handleDescargarFormato}
+        cargando={exportandoExcel}
+        totalEntradas={totalEntradasVendidas}
       />
     </SafeAreaView>
   );
@@ -679,6 +774,53 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   createEventBtnText: {
+    fontSize: 13,
+    fontFamily: fonts.bold,
+  },
+  actionBtnExcel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#16a34a',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  actionBtnExcelText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontFamily: fonts.bold,
+  },
+  eventActionsRow: {
+    flexDirection: 'column',
+    marginTop: 4,
+    marginBottom: 8,
+  },
+  eventActionsRowDesktop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: 0,
+  },
+  exportExcelBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#16a34a',
+    marginHorizontal: 16,
+    marginTop: 4,
+    marginBottom: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
+    gap: 8,
+    shadowColor: '#16a34a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  exportExcelBtnText: {
+    color: '#ffffff',
     fontSize: 13,
     fontFamily: fonts.bold,
   },

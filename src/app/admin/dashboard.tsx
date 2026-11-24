@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LogOut, Users, MapPin, DollarSign, TrendingUp, AlertTriangle, Truck, Building2, Inbox, Tag, Download, Ticket, Plus, X, Presentation, Settings, Boxes, ChevronRight } from 'lucide-react-native';
+import { LogOut, Users, MapPin, DollarSign, TrendingUp, AlertTriangle, Truck, Building2, Inbox, Tag, Download, Ticket, Plus, X, Presentation, Settings, Boxes, ChevronRight, UserPlus } from 'lucide-react-native';
 import { confirmAndLogout } from '../../lib/auth';
 import { useAppTheme } from '../../context/ThemeContext';
 import ModalAjustes from '../../components/ModalAjustes';
@@ -345,6 +345,29 @@ export default function AdminDashboard() {
               </View>
               <Text style={[styles.reportBannerSub, { color: '#a7f3d0' }]} numberOfLines={2}>
                 Control mensual de conos, aros, balones y uniformes por sede
+              </Text>
+            </View>
+            {isDesktop && <ChevronRight color="rgba(255,255,255,0.7)" size={20} />}
+          </TouchableOpacity>
+
+          {/* Banner 5: Referidos & Nuevos Alumnos */}
+          <TouchableOpacity 
+            style={[styles.reportBanner, { backgroundColor: isDark ? '#2e1065' : '#5b21b6', borderColor: '#a78bfa', borderWidth: 1.5, shadowColor: '#7c3aed' }, isDesktop && styles.reportBannerDesktop]} 
+            onPress={() => router.push('/referidos')}
+            activeOpacity={0.85}
+          >
+            <View style={[styles.reportIconBox, { backgroundColor: '#7c3aed' }]}>
+              <UserPlus color="#ffffff" size={24} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <Text style={[styles.reportBannerTitle, { color: '#ffffff', flex: 1 }]} numberOfLines={1}>Referidos & Nuevos Alumnos</Text>
+                <View style={[styles.excelBadge, { backgroundColor: '#7c3aed' }]}>
+                  <Text style={styles.excelBadgeText}>PROSPECTOS</Text>
+                </View>
+              </View>
+              <Text style={[styles.reportBannerSub, { color: '#ddd6fe' }]} numberOfLines={2}>
+                Directorio comercial de alumnos captados por auxiliares en sedes
               </Text>
             </View>
             {isDesktop && <ChevronRight color="rgba(255,255,255,0.7)" size={20} />}

@@ -1,9 +1,11 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Share, useWindowDimensions } from 'react-native';
-import { Wallet, Banknote, Smartphone, CreditCard, Share2, Ticket } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Share, useWindowDimensions, Alert, ActivityIndicator } from 'react-native';
+import { Wallet, Banknote, Smartphone, CreditCard, Share2, Ticket, FileSpreadsheet } from 'lucide-react-native';
 import { Evento, VentaEntrada } from '../../types/entradas';
 import { fonts } from '../../theme';
 import AnimatedButton from '../AnimatedButton';
+import { exportarVentasEventoAExcel, FormatoReporte } from '../../lib/entradasService';
+import { ModalDescargarReporte } from './ModalDescargarReporte';
 
 interface CuadreCajaTabProps {
   evento: Evento;
@@ -22,6 +24,8 @@ export default function CuadreCajaTab({
 }: CuadreCajaTabProps) {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop !== undefined ? propIsDesktop : width >= 800;
+  const [exportando, setExportando] = useState(false);
+  const [modalReporteVisible, setModalReporteVisible] = useState(false);
   const activas = misVentas.filter((v) => v.estado === 'COMPLETADA');
 
   const totalEntradas = activas.reduce((acc, v) => acc + (v.cantidad || 0), 0);
@@ -73,6 +77,27 @@ export default function CuadreCajaTab({
       });
     } catch (e) {
       console.warn('Error al compartir cuadre:', e);
+    }
+  };
+
+  const handleAbrirModalReporte = () => {
+    if (!misVentas || misVentas.length === 0) {
+      Alert.alert('Sin Ventas', 'No hay ventas de entradas registradas para exportar.');
+      return;
+    }
+    setModalReporteVisible(true);
+  };
+
+  const handleDescargarFormato = async (formato: FormatoReporte) => {
+    setExportando(true);
+    try {
+      await exportarVentasEventoAExcel(evento, misVentas, formato);
+      setModalReporteVisible(false);
+    } catch (e: any) {
+      console.error('Error al exportar ventas:', e);
+      Alert.alert('Error', e?.message || 'No se pudo exportar el reporte.');
+    } finally {
+      setExportando(false);
     }
   };
 
@@ -150,26 +175,63 @@ export default function CuadreCajaTab({
     </AnimatedButton>
   );
 
-  return (
-    <ScrollView contentContainerStyle={[styles.container, isDesktop && styles.containerDesktop]}>
-      {isDesktop ? (
-        <View style={styles.desktopRow}>
-          <View style={styles.desktopColLeft}>
-            {cardEfectivo}
-            {btnShare}
-          </View>
-          <View style={styles.desktopColRight}>
-            {cardBreakdown}
-          </View>
-        </View>
+  const btnExcel = (
+    <AnimatedButton
+      style={[
+        styles.excelBtn,
+        isDesktop && { marginHorizontal: 0 },
+        exportando && { opacity: 0.7 },
+      ]}
+      onPress={handleAbrirModalReporte}
+      disabled={exportando}
+    >
+      {exportando ? (
+        <ActivityIndicator size="small" color="#ffffff" />
       ) : (
         <>
-          {cardEfectivo}
-          {cardBreakdown}
-          {btnShare}
+          <FileSpreadsheet size={18} color="#ffffff" />
+          <Text style={styles.excelBtnText}>DESCARGAR REPORTE</Text>
         </>
       )}
-    </ScrollView>
+    </AnimatedButton>
+  );
+
+  return (
+    <>
+      <ScrollView contentContainerStyle={[styles.container, isDesktop && styles.containerDesktop]}>
+        {isDesktop ? (
+          <View style={styles.desktopRow}>
+            <View style={styles.desktopColLeft}>
+              {cardEfectivo}
+              <View style={{ gap: 10 }}>
+                {btnShare}
+                {btnExcel}
+              </View>
+            </View>
+            <View style={styles.desktopColRight}>
+              {cardBreakdown}
+            </View>
+          </View>
+        ) : (
+          <>
+            {cardEfectivo}
+            {cardBreakdown}
+            <View style={{ gap: 10 }}>
+              {btnShare}
+              {btnExcel}
+            </View>
+          </>
+        )}
+      </ScrollView>
+
+      <ModalDescargarReporte
+        visible={modalReporteVisible}
+        onClose={() => setModalReporteVisible(false)}
+        onSeleccionarFormato={handleDescargarFormato}
+        cargando={exportando}
+        totalEntradas={totalEntradas}
+      />
+    </>
   );
 }
 
@@ -298,6 +360,25 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   shareBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontFamily: fonts.bold,
+  },
+  excelBtn: {
+    backgroundColor: '#16a34a',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 14,
+    gap: 8,
+    shadowColor: '#16a34a',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  excelBtnText: {
     color: '#ffffff',
     fontSize: 13,
     fontFamily: fonts.bold,

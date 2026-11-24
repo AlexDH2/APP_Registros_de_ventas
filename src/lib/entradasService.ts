@@ -1,4 +1,8 @@
 import { decode } from 'base64-arraybuffer';
+import { Platform, Alert } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import * as XLSX from 'xlsx';
 import { supabase } from './supabase';
 import {
   Evento,
@@ -672,4 +676,337 @@ export async function marcarPreRegistroCobrado(
   }
 
   return !!data?.success;
+}
+
+/**
+ * Genera el contenido CSV con UTF-8 BOM para abrir directamente en Excel
+ * con todas las columnas de la venta de entradas de un evento.
+ */
+export function generarCSVVentasEvento(evento: Evento, ventas: VentaEntrada[]): string {
+  // UTF-8 BOM para que Excel en Windows y Mac reconozca tildes, ñ y caracteres especiales
+  let csv = '\uFEFF';
+
+  // Metadatos del Evento en la cabecera
+  csv += `REPORTE OFICIAL DE VENTAS DE ENTRADAS POR EVENTO - ACADEMIA CAMPEONES LIMA\n`;
+  csv += `Evento:,"${(evento.nombre || 'Evento').replace(/"/g, '""')}"\n`;
+  csv += `Lugar / Sede:,"${(evento.lugar || 'Sede General').replace(/"/g, '""')}"\n`;
+  csv += `Precio Oficial por Entrada:,"S/ ${Number(evento.precio_entrada).toFixed(2)}"\n`;
+  csv += `Aforo Máximo:,"${evento.aforo_maximo ? evento.aforo_maximo + ' personas' : 'Sin límite'}"\n`;
+  csv += `Estado del Evento:,"${evento.estado || 'ACTIVO'}"\n`;
+  csv += `Fecha y Hora de Exportación:,"${new Date().toLocaleString('es-PE')}"\n`;
+  csv += `\n`;
+
+  // Encabezados de columnas
+  const headers = [
+    'ID Venta',
+    'Rango de Tickets',
+    'Ticket Inicio',
+    'Ticket Fin',
+    'Fecha de Emisión',
+    'Hora',
+    'Evento',
+    'Comprador / Titular',
+    'DNI Comprador',
+    'Cantidad de Entradas',
+    'Precio Unitario (S/)',
+    'Total Cobrado (S/)',
+    'Método de Pago',
+    'Monto Recibido (S/)',
+    'Vuelto (S/)',
+    'Colaborador / Vendedor',
+    'Estado',
+    'Motivo Anulación',
+    'Alumnos / Asistentes Registrados',
+    'Notas / Observaciones',
+  ];
+  csv += headers.map((h) => `"${h}"`).join(',') + '\n';
+
+  // Filas de ventas
+  ventas.forEach((v) => {
+    const d = new Date(v.fecha);
+    const fechaStr = d.toLocaleDateString('es-PE');
+    const horaStr = d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const rangoStr =
+      v.cantidad > 1
+        ? `#${v.numero_ticket_inicio} al #${v.numero_ticket_fin}`
+        : `#${v.numero_ticket_inicio}`;
+
+    // Lista de asistentes
+    let asistentesStr = '';
+    if (v.asistentes && v.asistentes.length > 0) {
+      asistentesStr = v.asistentes
+        .map(
+          (a, i) =>
+            `${i + 1}. ${a.nombre || 'Asistente'}${a.dni ? ' (DNI: ' + a.dni + ')' : ''}`
+        )
+        .join(' | ');
+    }
+
+    const row = [
+      v.id,
+      rangoStr,
+      v.numero_ticket_inicio,
+      v.numero_ticket_fin,
+      fechaStr,
+      horaStr,
+      evento.nombre || '',
+      v.nombre_completo || 'Público General',
+      v.dni || '',
+      v.cantidad,
+      Number(v.precio_unitario).toFixed(2),
+      Number(v.monto_total).toFixed(2),
+      v.metodo_pago,
+      v.monto_recibido != null ? Number(v.monto_recibido).toFixed(2) : '',
+      v.vuelto != null ? Number(v.vuelto).toFixed(2) : '',
+      v.colaborador_nombre,
+      v.estado,
+      v.motivo_anulacion || '',
+      asistentesStr,
+      v.notas || '',
+    ];
+
+    csv += row.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',') + '\n';
+  });
+
+  // Resumen final al pie de la tabla
+  const ventasActivas = ventas.filter((v) => v.estado !== 'ANULADA');
+  const totalEntradasActivas = ventasActivas.reduce((acc, v) => acc + (Number(v.cantidad) || 0), 0);
+  const totalRecaudadoActivo = ventasActivas.reduce((acc, v) => acc + (Number(v.monto_total) || 0), 0);
+  const totalEfectivo = ventasActivas
+    .filter((v) => v.metodo_pago === 'Efectivo')
+    .reduce((acc, v) => acc + Number(v.monto_total), 0);
+  const totalYape = ventasActivas
+    .filter((v) => v.metodo_pago === 'Yape')
+    .reduce((acc, v) => acc + Number(v.monto_total), 0);
+  const totalPlin = ventasActivas
+    .filter((v) => v.metodo_pago === 'Plin')
+    .reduce((acc, v) => acc + Number(v.monto_total), 0);
+  const totalAnuladas = ventas.filter((v) => v.estado === 'ANULADA').length;
+
+  csv += `\n`;
+  csv += `"","","","","","","RESUMEN CONSOLIDADO DEL EVENTO","","","","","","","","","","","",""\n`;
+  csv += `"","","","","","","Total Transacciones:",${ventas.length}\n`;
+  csv += `"","","","","","","Entradas Válidas Emitidas:",${totalEntradasActivas}\n`;
+  csv += `"","","","","","","Total Recaudado:",S/ ${totalRecaudadoActivo.toFixed(2)}\n`;
+  csv += `"","","","","","","Cobrado en Efectivo:",S/ ${totalEfectivo.toFixed(2)}\n`;
+  csv += `"","","","","","","Cobrado en Yape:",S/ ${totalYape.toFixed(2)}\n`;
+  csv += `"","","","","","","Cobrado en Plin:",S/ ${totalPlin.toFixed(2)}\n`;
+  csv += `"","","","","","","Transacciones Anuladas:",${totalAnuladas}\n`;
+
+  return csv;
+}
+
+/**
+ * Genera un libro de Microsoft Excel (.xlsx) estructurado exactamente como lo requiere el usuario:
+ * - Columnas separadas e independientes (ID Entrada, Nombre, Método de Pago, Monto, Vuelto, Foto, Código Imagen, Enlace).
+ * - "Foto Convertida": Celda con fórmula activa =IMAGE("url") con altura ampliada para ver la foto directamente.
+ * - "Código Imagen": Columna apartada con la fórmula en texto para copiar o usar en cualquier hoja de cálculo.
+ */
+export type FormatoReporte = 'excel' | 'sheets';
+
+export function generarLibroExcelVentasEvento(
+  evento: Evento,
+  ventas: VentaEntrada[],
+  formato: FormatoReporte = 'sheets'
+): XLSX.WorkBook {
+  const wb = XLSX.utils.book_new();
+
+  const isExcel = formato === 'excel';
+
+  // Columnas exactas solicitadas:
+  // ID Entrada, Nombre de la Persona, Cantidad de Entradas, Foto Convertida,
+  // Método de Pago, Monto de Pago (S/), Vuelto (S/)
+  // (Sin columnas de enlace ni código de imagen, solo la imagen de la foto)
+  const headers = [
+    'ID Entrada',
+    'Nombre de la Persona',
+    'Cantidad de Entradas',
+    'Foto Convertida',
+    'Método de Pago',
+    'Monto de Pago (S/)',
+    'Vuelto (S/)',
+  ];
+
+  const filaTotal = ventas.length + 2; // Fila 1 cabecera + filas de datos + fila de totales
+  const ws: XLSX.WorkSheet = {
+    '!ref': `A1:G${Math.max(filaTotal, 2)}`,
+  };
+
+  // 1. Escribir Cabecera
+  headers.forEach((h, colIdx) => {
+    const colLetter = String.fromCharCode(65 + colIdx);
+    ws[`${colLetter}1`] = { t: 's', v: h };
+  });
+
+  const rowHeights: { hpt: number }[] = [{ hpt: 26 }];
+
+  let sumaTotalEntradas = 0;
+  let sumaTotalMonto = 0;
+  let sumaTotalVuelto = 0;
+
+  // 2. Escribir cada venta
+  ventas.forEach((v, idx) => {
+    const rowNum = idx + 2;
+
+    // ID de la entrada formateado como CEV (ej. CEV063 o CEV063 - CEV065 si son varias)
+    let idFormatted = '';
+    if (v.numero_ticket_inicio && v.numero_ticket_fin && v.numero_ticket_fin > v.numero_ticket_inicio) {
+      idFormatted = `CEV${String(v.numero_ticket_inicio).padStart(3, '0')} - CEV${String(v.numero_ticket_fin).padStart(3, '0')}`;
+    } else if (v.numero_ticket_inicio) {
+      idFormatted = `CEV${String(v.numero_ticket_inicio).padStart(3, '0')}`;
+    } else {
+      idFormatted = `CEV${String(v.id).padStart(3, '0')}`;
+    }
+
+    const nombre = v.nombre_completo || 'Público General';
+    const cantidad = Number(v.cantidad || 1);
+    const metodo = v.metodo_pago || 'Efectivo';
+    const monto = Number(v.monto_total || 0);
+    const vuelto = Number(v.vuelto || 0);
+    const url = (v.url_comprobante || '').trim();
+
+    if (v.estado !== 'ANULADA') {
+      sumaTotalEntradas += cantidad;
+      sumaTotalMonto += monto;
+      sumaTotalVuelto += vuelto;
+    }
+
+    // Col A: ID Entrada
+    ws[`A${rowNum}`] = { t: 's', v: idFormatted };
+    // Col B: Nombre de la Persona
+    ws[`B${rowNum}`] = { t: 's', v: nombre };
+    // Col C: Cantidad de Entradas que compró
+    ws[`C${rowNum}`] = { t: 'n', v: cantidad };
+
+    // Col D: Foto Convertida (Imagen del comprobante / voucher)
+    // En Microsoft Excel: IMAGEN("url")
+    // En Google Sheets: IMAGE("url")
+    if (url) {
+      ws[`D${rowNum}`] = {
+        t: 's',
+        f: isExcel ? `IMAGEN("${url}")` : `IMAGE("${url}")`,
+        v: '',
+      };
+      // Altura amplia (240pt) para que la foto del voucher sea totalmente visible y nítida
+      rowHeights.push({ hpt: 240 });
+    } else {
+      ws[`D${rowNum}`] = { t: 's', v: 'Sin foto (Efectivo)' };
+      rowHeights.push({ hpt: 26 });
+    }
+
+    // Col E: Método de Pago
+    ws[`E${rowNum}`] = { t: 's', v: metodo };
+    // Col F: Monto de Pago (S/)
+    ws[`F${rowNum}`] = { t: 'n', v: monto, z: '"S/ "#,##0.00' };
+    // Col G: Vuelto (S/)
+    ws[`G${rowNum}`] = { t: 'n', v: vuelto, z: '"S/ "#,##0.00' };
+  });
+
+  // 3. Fila de TOTALES al final con:
+  // - Cantidad de entradas vendidas (suma de entradas, no personas)
+  // - Recaudación total
+  // - Vuelto total dado
+  ws[`A${filaTotal}`] = { t: 's', v: 'TOTALES' };
+  ws[`B${filaTotal}`] = { t: 's', v: `${sumaTotalEntradas} entradas vendidas (${ventas.length} compras)` };
+  ws[`C${filaTotal}`] = { t: 'n', v: sumaTotalEntradas, z: '#,##0' };
+  ws[`D${filaTotal}`] = { t: 's', v: '-' };
+  ws[`E${filaTotal}`] = { t: 's', v: '-' };
+  ws[`F${filaTotal}`] = { t: 'n', v: sumaTotalMonto, z: '"S/ "#,##0.00' };
+  ws[`G${filaTotal}`] = { t: 'n', v: sumaTotalVuelto, z: '"S/ "#,##0.00' };
+  rowHeights.push({ hpt: 28 });
+
+  // Configurar anchos de columna
+  ws['!cols'] = [
+    { wch: 18 }, // A: ID Entrada (CEV063 - CEV065)
+    { wch: 32 }, // B: Nombre de la Persona
+    { wch: 22 }, // C: Cantidad de Entradas (con total de entradas vendidas)
+    { wch: 38 }, // D: Foto Convertida (Imagen en celda)
+    { wch: 16 }, // E: Método de Pago
+    { wch: 22 }, // F: Monto de Pago (S/) - Recaudación Total
+    { wch: 18 }, // G: Vuelto (S/) - Vuelto Total Dado
+  ];
+
+  ws['!rows'] = rowHeights;
+
+  const nombreHoja = isExcel ? 'Ventas - Excel' : 'Ventas - Google Sheets';
+  XLSX.utils.book_append_sheet(wb, ws, nombreHoja);
+
+  return wb;
+}
+
+/**
+ * Exporta y descarga o comparte el archivo Microsoft Excel (.xlsx nativo) en Web y Celulares.
+ * Soporta formato 'sheets' (Google Sheets) y 'excel' (Microsoft Excel).
+ */
+export async function exportarVentasEventoAExcel(
+  evento: Evento,
+  ventas: VentaEntrada[],
+  formato: FormatoReporte = 'sheets'
+): Promise<boolean> {
+  if (ventas.length === 0) {
+    Alert.alert('Sin Ventas', 'No hay ventas de entradas registradas para exportar en este evento.');
+    return false;
+  }
+
+  const wb = generarLibroExcelVentasEvento(evento, ventas, formato);
+  const cleanNombre = (evento.nombre || 'Evento')
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 30);
+  const fechaHoy = new Date().toISOString().slice(0, 10);
+  const prefijo = formato === 'excel' ? 'Ventas_Excel' : 'Ventas_GoogleSheets';
+  const fileName = `${prefijo}_${cleanNombre}_${fechaHoy}.xlsx`;
+
+  if (Platform.OS === 'web') {
+    try {
+      const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      const blob = new Blob([wbout], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', fileName);
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        try {
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        } catch (_) {}
+      }, 1500);
+      return true;
+    } catch (e: any) {
+      console.error('Error al descargar reporte en web:', e);
+      Alert.alert('Error', 'No se pudo iniciar la descarga en el navegador.');
+      return false;
+    }
+  } else {
+    try {
+      const base64Data = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+      const fileUri = `${FileSystem.documentDirectory}${fileName}`;
+      await FileSystem.writeAsStringAsync(fileUri, base64Data, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+
+      if (await Sharing.isAvailableAsync()) {
+        const tituloShare =
+          formato === 'excel'
+            ? `Exportar Ventas de ${evento.nombre} (Microsoft Excel)`
+            : `Exportar Ventas de ${evento.nombre} (Google Sheets)`;
+        await Sharing.shareAsync(fileUri, {
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          dialogTitle: tituloShare,
+          UTI: 'com.microsoft.excel.xlsx',
+        });
+        return true;
+      } else {
+        Alert.alert('Archivo Guardado', `Reporte guardado en: ${fileUri}`);
+        return true;
+      }
+    } catch (err: any) {
+      console.error('Error al compartir archivo:', err);
+      Alert.alert('Error', err?.message || 'No se pudo exportar el archivo.');
+      return false;
+    }
+  }
 }

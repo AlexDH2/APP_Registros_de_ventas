@@ -16,6 +16,8 @@ import {
   Star,
   MessageCircle,
   FileSpreadsheet,
+  Sun,
+  Zap,
 } from 'lucide-react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -25,6 +27,8 @@ import {
   generarCSV,
 } from '../../data/turnosStaffData';
 import { fonts } from '../../theme';
+import { supabase } from '../../lib/supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface Props {
   candidatos: CandidatoStaff[];
@@ -40,6 +44,129 @@ export default function CandidatosListaTab({
   onIrAHorarios,
 }: Props) {
   const [exportando, setExportando] = useState<boolean>(false);
+  const [contratandoId, setContratandoId] = useState<string | null>(null);
+
+  // Asignar candidato directamente como Auxiliar Deportivo (Inmediato o Verano)
+  const handleContratarAuxiliar = async (
+    candidato: CandidatoStaff,
+    modalidad: 'INMEDIATO' | 'VERANO'
+  ) => {
+    try {
+      setContratandoId(candidato.id);
+
+      // 1. Obtener sedes existentes en la base de datos
+      const { data: sedesDb } = await supabase.from('sedes').select('id, nombre');
+      const sedesList = sedesDb || [];
+
+      // 2. Extraer sedes del candidato a partir de sus turnos asignados
+      const sedesNombresTurnos = Array.from(
+        new Set(candidato.turnos.map((t) => t.sede.trim().toLowerCase()))
+      );
+
+      const sedesMatched = sedesList.filter((s) =>
+        sedesNombresTurnos.some((st) => s.nombre.toLowerCase().includes(st) || st.includes(s.nombre.toLowerCase()))
+      );
+
+      const sedesParaAsignar =
+        sedesMatched.length > 0 ? sedesMatched : sedesList.slice(0, 1);
+
+      // 3. Generar usuario y contraseña sugerida
+      const partesNombre = candidato.nombre.trim().toLowerCase().split(/\s+/);
+      const userBase = partesNombre.length > 1
+        ? `${partesNombre[0]}.${partesNombre[1]}`
+        : partesNombre[0] || 'auxiliar';
+      const cleanUsername = userBase.replace(/[^a-z0-9.]/g, '').slice(0, 15);
+      const cleanPassword = candidato.telefono
+        ? candidato.telefono.replace(/\D/g, '').slice(-6) || '123456'
+        : '123456';
+
+      // 4. Crear o actualizar cuenta en usuarios
+      let userId: number;
+      const userPayload: any = {
+        nombre_completo: candidato.nombre.trim(),
+        username: cleanUsername,
+        password: cleanPassword,
+        rol: 'AUXILIAR',
+        modalidad_asignacion: modalidad,
+      };
+
+      const { data: userCreated, error: userErr } = await supabase
+        .from('usuarios')
+        .insert([userPayload])
+        .select()
+        .single();
+
+      if (userErr) {
+        // Fallback sin columna modalidad si la tabla no la tiene
+        const { modalidad_asignacion, ...fallbackPayload } = userPayload;
+        const { data: userFallback, error: errFb } = await supabase
+          .from('usuarios')
+          .insert([fallbackPayload])
+          .select()
+          .single();
+
+        if (errFb) throw errFb;
+        userId = userFallback.id;
+      } else {
+        userId = userCreated.id;
+      }
+
+      // 5. Asignar sedes en usuario_sedes
+      await supabase.from('usuario_sedes').delete().eq('usuario_id', userId);
+
+      const assignments = sedesParaAsignar.map((s) => ({
+        usuario_id: userId,
+        sede_id: s.id,
+        modalidad,
+      }));
+
+      const { error: usErr } = await supabase.from('usuario_sedes').insert(assignments);
+      if (usErr) {
+        // Fallback sin columna modalidad en usuario_sedes
+        const baseAssignments = assignments.map(({ usuario_id, sede_id }) => ({ usuario_id, sede_id }));
+        await supabase.from('usuario_sedes').insert(baseAssignments);
+      }
+
+      // 6. Guardar en caché local
+      try {
+        const rawLocal = await AsyncStorage.getItem('@usuarios_sedes_modalidades_cache');
+        const map = rawLocal ? JSON.parse(rawLocal) : {};
+        map[`user_${userId}`] = modalidad;
+        assignments.forEach((a) => {
+          map[`${userId}_${a.sede_id}`] = modalidad;
+        });
+        await AsyncStorage.setItem('@usuarios_sedes_modalidades_cache', JSON.stringify(map));
+      } catch (cacheErr) {
+        console.warn('Error en cache local:', cacheErr);
+      }
+
+      const sedesTexto = sedesParaAsignar.map((s) => s.nombre).join(', ');
+      Alert.alert(
+        '¡Auxiliar Asignado con Éxito!',
+        `Se ha creado la cuenta de acceso para ${candidato.nombre}.\n\n• Modalidad: ${modalidad === 'VERANO' ? '☀️ Temporada Verano' : '⚡ Ingreso Inmediato'}\n• Sedes: ${sedesTexto}\n• Usuario: @${cleanUsername}\n• Contraseña: ${cleanPassword}\n\nEl auxiliar ya puede iniciar sesión en la app.`
+      );
+    } catch (err: any) {
+      console.error('Error al contratar auxiliar:', err);
+      Alert.alert('Error', err?.message || 'No se pudo crear la cuenta del auxiliar.');
+    } finally {
+      setContratandoId(null);
+    }
+  };
+
+  const promptContratarModalidad = (candidato: CandidatoStaff, modalidad: 'INMEDIATO' | 'VERANO') => {
+    const modTexto = modalidad === 'VERANO' ? '☀️ TEMPORADA DE VERANO' : '⚡ INGRESO INMEDIATO';
+    Alert.alert(
+      `¿Asignar como Auxiliar Deportivo?`,
+      `Se creará una cuenta para ${candidato.nombre} con modalidad ${modTexto}.\n\nSe le asignarán automáticamente las sedes de sus turnos entrevistados.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: `Sí, Asignar (${modalidad === 'VERANO' ? 'Verano' : 'Inmediato'})`,
+          onPress: () => handleContratarAuxiliar(candidato, modalidad),
+        },
+      ]
+    );
+  };
 
   // Compartir ficha de candidato individual por WhatsApp / sistema
   const handleCompartirWhatsApp = async (candidato: CandidatoStaff) => {
@@ -262,6 +389,32 @@ export default function CandidatosListaTab({
                   <Text style={styles.notasContent}>"{c.notas}"</Text>
                 </View>
               ) : null}
+
+              {/* Asignación Rápida de Sede: Verano o Inmediato */}
+              <View style={styles.contratarBox}>
+                <Text style={styles.contratarLabel}>Asignar Sede a este Postulante:</Text>
+                <View style={styles.contratarButtonsRow}>
+                  <TouchableOpacity
+                    style={[styles.btnContratar, styles.btnContratarInmediato]}
+                    onPress={() => promptContratarModalidad(c, 'INMEDIATO')}
+                    disabled={contratandoId === c.id}
+                    activeOpacity={0.8}
+                  >
+                    <Zap size={13} color="#60a5fa" />
+                    <Text style={styles.btnContratarInmediatoText}>⚡ Asignar Inmediato</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.btnContratar, styles.btnContratarVerano]}
+                    onPress={() => promptContratarModalidad(c, 'VERANO')}
+                    disabled={contratandoId === c.id}
+                    activeOpacity={0.8}
+                  >
+                    <Sun size={13} color="#f59e0b" />
+                    <Text style={styles.btnContratarVeranoText}>☀️ Asignar Verano</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
 
               {/* Acciones de Tarjeta: WhatsApp & Eliminar */}
               <View style={styles.cardActionsRow}>
@@ -562,5 +715,52 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.3)',
+  },
+  contratarBox: {
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#334155',
+    marginBottom: 10,
+  },
+  contratarLabel: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontFamily: fonts.semiBold,
+    marginBottom: 8,
+  },
+  contratarButtonsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  btnContratar: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1.5,
+  },
+  btnContratarInmediato: {
+    backgroundColor: '#1e3a8a',
+    borderColor: '#3b82f6',
+  },
+  btnContratarInmediatoText: {
+    color: '#93c5fd',
+    fontSize: 11,
+    fontFamily: fonts.bold,
+  },
+  btnContratarVerano: {
+    backgroundColor: '#451a03',
+    borderColor: '#f59e0b',
+  },
+  btnContratarVeranoText: {
+    color: '#fde68a',
+    fontSize: 11,
+    fontFamily: fonts.bold,
   },
 });

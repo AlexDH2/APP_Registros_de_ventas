@@ -17,6 +17,7 @@ import {
   AlertTriangle,
   XCircle,
   X,
+  FileSpreadsheet,
 } from 'lucide-react-native';
 import { VentaEntrada } from '../../../types/entradas';
 import { fonts } from '../../../theme';
@@ -25,6 +26,7 @@ interface AuditoriaVentasProps {
   ventas: VentaEntrada[];
   onVerComprobante: (url: string) => void;
   onAnularVenta: (ventaId: number, motivo: string) => Promise<void>;
+  onExportarExcel?: () => void;
   theme: any;
   isDesktop?: boolean;
 }
@@ -33,6 +35,7 @@ export default function AuditoriaVentas({
   ventas,
   onVerComprobante,
   onAnularVenta,
+  onExportarExcel,
   theme,
   isDesktop = false,
 }: AuditoriaVentasProps) {
@@ -90,10 +93,23 @@ export default function AuditoriaVentas({
       ]}
     >
       <View style={styles.header}>
-        <Ticket size={16} color={theme.primary} />
-        <Text style={[styles.title, { color: theme.text }]}>
-          Auditoría de Entradas Emitidas ({filtradas.length})
-        </Text>
+        <View style={styles.headerTitleWrap}>
+          <Ticket size={16} color={theme.primary} />
+          <Text style={[styles.title, { color: theme.text }]}>
+            Auditoría de Entradas Emitidas ({filtradas.length})
+          </Text>
+        </View>
+
+        {onExportarExcel && (
+          <TouchableOpacity
+            style={styles.btnExcelMini}
+            onPress={onExportarExcel}
+            activeOpacity={0.8}
+          >
+            <FileSpreadsheet size={13} color="#ffffff" />
+            <Text style={styles.btnExcelMiniText}>Excel (.xlsx)</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Buscador */}
@@ -347,8 +363,29 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    gap: 8,
     marginBottom: 10,
+  },
+  headerTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  btnExcelMini: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#16a34a',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  btnExcelMiniText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontFamily: fonts.bold,
   },
   title: {
     fontSize: 13,

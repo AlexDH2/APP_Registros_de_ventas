@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, Touchable
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ShoppingCart, Package, LogOut, MapPin, Truck, AlertTriangle, BarChart2, WifiOff, Droplets, Zap, RefreshCw, Clock, Ticket, X, Presentation, Settings, Boxes } from 'lucide-react-native';
+import { ShoppingCart, Package, LogOut, MapPin, Truck, AlertTriangle, BarChart2, WifiOff, Droplets, Zap, RefreshCw, Clock, Ticket, X, Presentation, Settings, Boxes, UserPlus } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
 import { getOfflineSales, syncOfflineSales, saveOfflineSale } from '../lib/offlineSync';
 import { fonts } from '../theme';
@@ -23,6 +23,7 @@ export default function HomeScreen() {
   const [modalAjustesVisible, setModalAjustesVisible] = useState<boolean>(false);
 
   const [sedeNombre, setSedeNombre] = useState<string>('');
+  const [sedeModalidad, setSedeModalidad] = useState<string>('');
   const [usuarioNombre, setUsuarioNombre] = useState<string>('');
   const [usuarioRol, setUsuarioRol] = useState<string>('');
   const [lowStockAlerts, setLowStockAlerts] = useState<LowStockAlert[]>([]);
@@ -48,9 +49,11 @@ export default function HomeScreen() {
     const nombre = await AsyncStorage.getItem('sede_nombre');
     const uNombre = await AsyncStorage.getItem('usuario_nombre');
     const uRol = await AsyncStorage.getItem('usuario_rol');
+    const sMod = await AsyncStorage.getItem('sede_modalidad');
     if (nombre) setSedeNombre(nombre);
     if (uNombre) setUsuarioNombre(uNombre);
     if (uRol) setUsuarioRol(uRol);
+    if (sMod) setSedeModalidad(sMod);
     checkLowStock();
     loadStockAndPrices();
     checkEntregasPendientes();
@@ -561,6 +564,15 @@ export default function HomeScreen() {
                 <MapPin color={theme.primary} size={16} />
                 <Text style={[styles.locationText, { color: theme.primary }]}>{sedeNombre}</Text>
               </View>
+              {sedeModalidad === 'VERANO' ? (
+                <View style={[styles.roleBadgeSmall, { backgroundColor: '#fef3c7', borderColor: '#fde68a', borderWidth: 1 }]}>
+                  <Text style={[styles.roleBadgeSmallText, { color: '#b45309' }]}>☀️ Verano</Text>
+                </View>
+              ) : (
+                <View style={[styles.roleBadgeSmall, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe', borderWidth: 1 }]}>
+                  <Text style={[styles.roleBadgeSmallText, { color: '#1e40af' }]}>⚡ Inmediato</Text>
+                </View>
+              )}
               <View style={[styles.roleBadgeSmall, { backgroundColor: usuarioRol === 'CREADOR' || usuarioRol === 'ADMIN' ? '#fef3c7' : usuarioRol === 'LOGISTICA' ? '#ecfdf5' : '#eff6ff' }]}>
                 <Text style={[styles.roleBadgeSmallText, { color: usuarioRol === 'CREADOR' || usuarioRol === 'ADMIN' ? '#b45309' : usuarioRol === 'LOGISTICA' ? '#059669' : '#2563eb' }]}>
                   {usuarioRol === 'CREADOR' || usuarioRol === 'ADMIN' ? '👑 Creador' : usuarioRol === 'LOGISTICA' ? '🚚 Logística' : '👨‍🏫 Auxiliar / Profesor'}
@@ -766,6 +778,27 @@ export default function HomeScreen() {
         <Text style={dynamicStyles.sectionTitle}>Operaciones</Text>
 
         <View style={styles.grid}>
+          {/* Módulo de Captación de Referidos y Prospectos */}
+          <AnimatedButton
+            style={[dynamicStyles.rowCard, { borderColor: '#a78bfa', backgroundColor: isDark ? '#2e106522' : '#f5f3ff', marginBottom: 12 }]}
+            onPress={() => router.push('/referidos')}
+          >
+            <View style={[dynamicStyles.iconWrapperRow, { backgroundColor: isDark ? '#2e106555' : '#ede9fe' }]}>
+              <UserPlus color="#7c3aed" size={24} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={[dynamicStyles.cardTitle, { color: isDark ? '#c4b5fd' : '#5b21b6' }]}>Anotar Referidos</Text>
+                <View style={{ backgroundColor: '#7c3aed', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                  <Text style={{ color: 'white', fontSize: 10, fontFamily: fonts.bold }}>PROSPECTOS</Text>
+                </View>
+              </View>
+              <Text style={[dynamicStyles.cardSubtitle, { color: isDark ? '#ddd6fe' : '#6d28d9' }]}>
+                Alumno, apoderado, teléfono y deporte para clase de prueba
+              </Text>
+            </View>
+          </AnimatedButton>
+
           {/* Módulo de Venta de Entradas (Evento) */}
           <AnimatedButton
             style={[dynamicStyles.rowCard, { borderColor: '#93c5fd', backgroundColor: '#f0f9ff', marginBottom: 12 }]}

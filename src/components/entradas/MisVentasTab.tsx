@@ -8,7 +8,7 @@ import {
   RefreshControl,
   useWindowDimensions,
 } from 'react-native';
-import { Ticket, User, CreditCard as IdCard, Clock, Image as ImageIcon } from 'lucide-react-native';
+import { Ticket, User, CreditCard as IdCard, Clock, Image as ImageIcon, FileSpreadsheet } from 'lucide-react-native';
 import { VentaEntrada } from '../../types/entradas';
 import { fonts } from '../../theme';
 
@@ -17,6 +17,7 @@ interface MisVentasTabProps {
   loading: boolean;
   onRefresh: () => void;
   onVerComprobante: (url: string) => void;
+  onExportarExcel?: () => void;
   theme: any;
   isDesktop?: boolean;
 }
@@ -26,6 +27,7 @@ export default function MisVentasTab({
   loading,
   onRefresh,
   onVerComprobante,
+  onExportarExcel,
   theme,
   isDesktop: propIsDesktop,
 }: MisVentasTabProps) {
@@ -156,6 +158,10 @@ export default function MisVentasTab({
     );
   };
 
+  const totalEntradasVendidas = ventas
+    .filter((v) => v.estado !== 'ANULADA')
+    .reduce((acc, v) => acc + (Number(v.cantidad) || 1), 0);
+
   return (
     <FlatList
       key={isDesktop ? 'desktop-grid-2' : 'mobile-list-1'}
@@ -165,6 +171,20 @@ export default function MisVentasTab({
       numColumns={isDesktop ? 2 : 1}
       columnWrapperStyle={isDesktop ? styles.columnWrapper : undefined}
       contentContainerStyle={[styles.listContent, isDesktop && styles.listContentDesktop]}
+      ListHeaderComponent={
+        onExportarExcel && ventas.length > 0 ? (
+          <TouchableOpacity
+            style={[styles.btnExportarExcel, isDesktop && styles.btnExportarExcelDesktop]}
+            onPress={onExportarExcel}
+            activeOpacity={0.8}
+          >
+            <FileSpreadsheet size={16} color="#ffffff" />
+            <Text style={styles.btnExportarExcelText}>
+              Descargar Reporte ({totalEntradasVendidas} entradas vendidas)
+            </Text>
+          </TouchableOpacity>
+        ) : undefined
+      }
       refreshControl={
         <RefreshControl refreshing={loading} onRefresh={onRefresh} colors={['#2563eb']} />
       }
@@ -173,6 +193,31 @@ export default function MisVentasTab({
 }
 
 const styles = StyleSheet.create({
+  btnExportarExcel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#16a34a',
+    paddingVertical: 12,
+    borderRadius: 12,
+    gap: 8,
+    marginBottom: 14,
+    shadowColor: '#16a34a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  btnExportarExcelDesktop: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 20,
+    marginBottom: 16,
+  },
+  btnExportarExcelText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontFamily: fonts.bold,
+  },
   listContent: {
     paddingHorizontal: 16,
     paddingTop: 8,
