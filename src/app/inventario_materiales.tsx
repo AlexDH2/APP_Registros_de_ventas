@@ -371,7 +371,7 @@ export default function InventarioMaterialesScreen() {
                   onPress={() => setModalNuevaSede(true)}
                 >
                   <Plus size={13} color={theme.primary} />
-                  <Text style={[styles.btnMiniNuevaSedeText, { color: theme.primary }]}>+ Nueva Sede</Text>
+                  <Text style={[styles.btnMiniNuevaSedeText, { color: theme.primary }]}>Nueva Sede</Text>
                 </TouchableOpacity>
               </View>
 
@@ -553,20 +553,20 @@ export default function InventarioMaterialesScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.indumentariaHeaderBox}>
-              <View>
-                <Text style={[styles.indumentariaTitle, { color: theme.text }]}>
+              <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                <Text style={[styles.indumentariaTitle, { color: theme.text }]} numberOfLines={1}>
                   Inventario de Indumentaria por Tallas
                 </Text>
-                <Text style={[styles.indumentariaSub, { color: theme.textMuted }]}>
+                <Text style={[styles.indumentariaSub, { color: theme.textMuted }]} numberOfLines={1}>
                   Stock oficial de uniformes distribuido por cada sede
                 </Text>
               </View>
               <TouchableOpacity
-                style={[styles.btnMiniNuevaSede, { borderColor: theme.primary }]}
+                style={[styles.btnMiniNuevaSede, { borderColor: theme.primary, flexShrink: 0 }]}
                 onPress={() => setModalNuevaSede(true)}
               >
                 <Plus size={13} color={theme.primary} />
-                <Text style={[styles.btnMiniNuevaSedeText, { color: theme.primary }]}>+ Registrar Sede</Text>
+                <Text style={[styles.btnMiniNuevaSedeText, { color: theme.primary }]}>Registrar Sede</Text>
               </TouchableOpacity>
             </View>
 

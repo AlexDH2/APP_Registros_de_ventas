@@ -470,6 +470,7 @@ export default function HomeScreen() {
       shadowOpacity: 0.04,
       shadowRadius: 10,
       elevation: 2,
+      overflow: 'hidden',
     },
     rowCard: {
       backgroundColor: theme.card,
@@ -484,6 +485,7 @@ export default function HomeScreen() {
       shadowOpacity: 0.04,
       shadowRadius: 8,
       elevation: 2,
+      overflow: 'hidden',
     },
     smallCard: {
       backgroundColor: theme.card,
@@ -497,6 +499,7 @@ export default function HomeScreen() {
       shadowOpacity: 0.04,
       shadowRadius: 8,
       elevation: 2,
+      overflow: 'hidden',
     },
     cardTitle: {
       fontSize: 18,
@@ -786,10 +789,10 @@ export default function HomeScreen() {
             <View style={[dynamicStyles.iconWrapperRow, { backgroundColor: isDark ? '#2e106555' : '#ede9fe' }]}>
               <UserPlus color="#7c3aed" size={24} />
             </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={[dynamicStyles.cardTitle, { color: isDark ? '#c4b5fd' : '#5b21b6' }]}>Anotar Referidos</Text>
-                <View style={{ backgroundColor: '#7c3aed', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <Text style={[dynamicStyles.cardTitle, { color: isDark ? '#c4b5fd' : '#5b21b6', flexShrink: 1 }]} numberOfLines={1}>Anotar Referidos</Text>
+                <View style={{ backgroundColor: '#7c3aed', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, flexShrink: 0 }}>
                   <Text style={{ color: 'white', fontSize: 10, fontFamily: fonts.bold }}>PROSPECTOS</Text>
                 </View>
               </View>
@@ -807,10 +810,10 @@ export default function HomeScreen() {
             <View style={[dynamicStyles.iconWrapperRow, { backgroundColor: '#dbeafe' }]}>
               <Ticket color="#2563eb" size={24} />
             </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={[dynamicStyles.cardTitle, { color: '#1e40af' }]}>Venta de Entradas</Text>
-                <View style={{ backgroundColor: '#2563eb', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <Text style={[dynamicStyles.cardTitle, { color: '#1e40af', flexShrink: 1 }]} numberOfLines={1}>Venta de Entradas</Text>
+                <View style={{ backgroundColor: '#2563eb', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, flexShrink: 0 }}>
                   <Text style={{ color: 'white', fontSize: 10, fontFamily: fonts.bold }}>EVENTO</Text>
                 </View>
               </View>
@@ -828,10 +831,10 @@ export default function HomeScreen() {
             <View style={[dynamicStyles.iconWrapperRow, { backgroundColor: '#fef3c7' }]}>
               <Presentation color="#d97706" size={24} />
             </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={[dynamicStyles.cardTitle, { color: '#92400e' }]}>Entrevistas & Staff</Text>
-                <View style={{ backgroundColor: '#d97706', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <Text style={[dynamicStyles.cardTitle, { color: '#92400e', flexShrink: 1 }]} numberOfLines={1}>Entrevistas & Staff</Text>
+                <View style={{ backgroundColor: '#d97706', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, flexShrink: 0 }}>
                   <Text style={{ color: 'white', fontSize: 10, fontFamily: fonts.bold }}>STAFF</Text>
                 </View>
               </View>
@@ -849,10 +852,10 @@ export default function HomeScreen() {
             <View style={[dynamicStyles.iconWrapperRow, { backgroundColor: isDark ? '#064e3b55' : '#dcfce7' }]}>
               <Boxes color="#10b981" size={24} />
             </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={[dynamicStyles.cardTitle, { color: isDark ? '#6ee7b7' : '#166534' }]}>Inventario de Materiales</Text>
-                <View style={{ backgroundColor: '#10b981', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <Text style={[dynamicStyles.cardTitle, { color: isDark ? '#6ee7b7' : '#166534', flexShrink: 1 }]} numberOfLines={1}>Inventario de Materiales</Text>
+                <View style={{ backgroundColor: '#10b981', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, flexShrink: 0 }}>
                   <Text style={{ color: 'white', fontSize: 10, fontFamily: fonts.bold }}>SEDES</Text>
                 </View>
               </View>
@@ -875,16 +878,16 @@ export default function HomeScreen() {
               <View style={[dynamicStyles.iconWrapperSmall, { backgroundColor: '#f3e8ff' }]}>
                 <Package color="#9333ea" size={22} />
               </View>
-              <Text style={[dynamicStyles.cardTitle, { fontSize: 16 }]}>Inventario</Text>
-              <Text style={dynamicStyles.cardSubtitle}>Stock de sede</Text>
+              <Text style={[dynamicStyles.cardTitle, { fontSize: 16 }]} numberOfLines={1}>Inventario</Text>
+              <Text style={dynamicStyles.cardSubtitle} numberOfLines={1}>Stock de sede</Text>
             </AnimatedButton>
 
             <AnimatedButton style={dynamicStyles.smallCard} onPress={() => router.push('/history')}>
               <View style={[dynamicStyles.iconWrapperSmall, { backgroundColor: '#e0e7ff' }]}>
                 <ShoppingCart color="#4f46e5" size={22} />
               </View>
-              <Text style={[dynamicStyles.cardTitle, { fontSize: 16 }]}>Ventas de Hoy</Text>
-              <Text style={dynamicStyles.cardSubtitle}>Historial del día</Text>
+              <Text style={[dynamicStyles.cardTitle, { fontSize: 16 }]} numberOfLines={1}>Ventas de Hoy</Text>
+              <Text style={dynamicStyles.cardSubtitle} numberOfLines={1}>Historial del día</Text>
             </AnimatedButton>
           </View>
           
@@ -892,9 +895,9 @@ export default function HomeScreen() {
             <View style={[dynamicStyles.iconWrapperRow, { backgroundColor: '#f1f5f9' }]}>
               <BarChart2 color="#2563eb" size={22} />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={dynamicStyles.cardTitle}>Resumen de Ventas</Text>
-              <Text style={dynamicStyles.cardSubtitle}>Reporte y balance de últimos 14 días</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={dynamicStyles.cardTitle} numberOfLines={1}>Resumen de Ventas</Text>
+              <Text style={dynamicStyles.cardSubtitle} numberOfLines={1}>Reporte y balance de últimos 14 días</Text>
             </View>
           </AnimatedButton>
 
@@ -902,9 +905,9 @@ export default function HomeScreen() {
             <View style={[dynamicStyles.iconWrapperRow, { backgroundColor: '#ecfdf5' }]}>
               <Truck color="#10b981" size={22} />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={dynamicStyles.cardTitle}>Registrar Entrega</Text>
-              <Text style={dynamicStyles.cardSubtitle}>Abastecer bebidas con foto</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={dynamicStyles.cardTitle} numberOfLines={1}>Registrar Entrega</Text>
+              <Text style={dynamicStyles.cardSubtitle} numberOfLines={1}>Abastecer bebidas con foto</Text>
             </View>
           </AnimatedButton>
 
@@ -912,9 +915,9 @@ export default function HomeScreen() {
             <View style={[dynamicStyles.iconWrapperRow, { backgroundColor: '#f5f3ff' }]}>
               <Package color="#8b5cf6" size={22} />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={dynamicStyles.cardTitle}>Logística de Sede</Text>
-              <Text style={dynamicStyles.cardSubtitle}>Pedir stock, recepciones y mermas</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={dynamicStyles.cardTitle} numberOfLines={1}>Logística de Sede</Text>
+              <Text style={dynamicStyles.cardSubtitle} numberOfLines={1}>Pedir stock, recepciones y mermas</Text>
             </View>
           </AnimatedButton>
         </View>

@@ -261,8 +261,8 @@ export default function SaleScreen() {
           <View style={styles.beverageRow}>
             <View style={styles.beverageInfo}>
               <View style={[styles.iconBox, { backgroundColor: '#e0f2fe' }]}><Droplets color="#0ea5e9" size={24} /></View>
-              <View>
-                <Text style={styles.beverageText}>Agua Mineral</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.beverageText} numberOfLines={1}>Agua Mineral</Text>
                 <Text style={styles.priceText}>S/ {PRECIO_AGUA.toFixed(2)} c/u</Text>
                 <Text style={styles.stockText}>(Quedan: {stockAgua})</Text>
               </View>
@@ -286,8 +286,8 @@ export default function SaleScreen() {
           <View style={styles.beverageRow}>
             <View style={styles.beverageInfo}>
               <View style={[styles.iconBox, { backgroundColor: '#fef3c7' }]}><Zap color="#d97706" size={24} /></View>
-              <View>
-                <Text style={styles.beverageText}>Gatorade</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.beverageText} numberOfLines={1}>Gatorade</Text>
                 <Text style={styles.priceText}>S/ {PRECIO_GATORADE.toFixed(2)} c/u</Text>
                 <Text style={styles.stockText}>(Quedan: {stockGatorade})</Text>
               </View>
@@ -320,7 +320,7 @@ export default function SaleScreen() {
             <CircleDollarSign color="#94a3b8" size={20} />
             <TextInput
               style={styles.input}
-              placeholder="¿Cuánto dinero entregó? (Opcional)"
+              placeholder="Monto entregado (Opcional)"
               value={pagoCliente}
               onChangeText={setPagoCliente}
               keyboardType="decimal-pad"
@@ -445,15 +445,15 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
   chipText: { color: '#64748b', fontWeight: '600', fontSize: 15 },
   chipTextActive: { color: 'white' },
-  card: { backgroundColor: '#ffffff', borderRadius: 20, padding: 20, shadowColor: '#64748b', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
-  beverageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  beverageInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  iconBox: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  card: { backgroundColor: '#ffffff', borderRadius: 20, padding: 16, shadowColor: '#64748b', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
+  beverageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
+  beverageInfo: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 },
+  iconBox: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', flexShrink: 0 },
   beverageText: { fontSize: 16, fontWeight: '700', color: '#334155' },
   priceText: { fontSize: 14, fontWeight: '500', color: '#10b981', marginTop: 2 },
   stockText: { fontSize: 12, fontWeight: 'bold', color: '#ef4444', marginTop: 2 },
   divider: { height: 1, backgroundColor: '#f1f5f9', marginVertical: 10 },
-  counter: { flexDirection: 'row', alignItems: 'center', gap: 15 },
+  counter: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   counterBtn: { backgroundColor: '#f1f5f9', width: 36, height: 36, justifyContent: 'center', alignItems: 'center', borderRadius: 10 },
   counterText: { fontSize: 18, fontWeight: '600', color: '#475569' },
   counterValue: { fontSize: 18, fontWeight: '700', color: '#0f172a', width: 20, textAlign: 'center' },

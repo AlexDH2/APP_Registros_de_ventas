@@ -211,11 +211,11 @@ export default function FichaPostulanteInicial({
         {/* Disponibilidad General / Notas Iniciales */}
         <View style={styles.fieldGroup}>
           <View style={styles.labelRow}>
-            <View style={styles.labelWithIcon}>
+            <View style={[styles.labelWithIcon, { flex: 1, minWidth: 0, flexShrink: 1 }]}>
               <FileText size={13} color="#a855f7" />
-              <Text style={styles.label}>Disponibilidad Inicial / Observaciones</Text>
+              <Text style={styles.label} numberOfLines={1}>Disponibilidad / Notas</Text>
             </View>
-            <Text style={styles.optionalText}>(Opcional)</Text>
+            <Text style={[styles.optionalText, { flexShrink: 0 }]}>(Opcional)</Text>
           </View>
           <TextInput
             style={[styles.input, styles.textArea]}

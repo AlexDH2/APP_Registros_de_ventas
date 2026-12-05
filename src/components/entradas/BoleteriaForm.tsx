@@ -452,7 +452,6 @@ export default function BoleteriaForm({
                   styles.bannerRecuperarText,
                   { color: isDark ? '#93c5fd' : '#1e40af' },
                 ]}
-                numberOfLines={1}
               >
                 ¿Cerraste tu pase sin guardarlo?{' '}
                 <Text style={styles.bannerRecuperarUnderline}>Recupéralo con tu DNI</Text>
@@ -1378,10 +1377,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
   },
   bannerRecuperarText: {
     fontSize: 12,
     fontFamily: fonts.semiBold,
+    textAlign: 'center',
   },
   bannerRecuperarUnderline: {
     fontFamily: fonts.bold,

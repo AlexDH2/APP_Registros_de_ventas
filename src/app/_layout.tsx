@@ -51,6 +51,7 @@ function NavigationStack() {
         <Stack.Screen name="admin/eventos_entradas" options={{ title: 'Control de Evento & Entradas', headerShown: false }} />
         <Stack.Screen name="entrevistas" options={{ title: 'Entrevistas & Staff', headerShown: false }} />
         <Stack.Screen name="referidos" options={{ title: 'Registro de Referidos', headerShown: false }} />
+        <Stack.Screen name="inventario_materiales" options={{ title: 'Inventario de Materiales', headerShown: false }} />
       </Stack>
       <StatusBar style={isDark ? 'light' : 'dark'} />
     </>

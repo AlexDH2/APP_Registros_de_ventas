@@ -366,10 +366,10 @@ export default function ReferidosScreen() {
               <ArrowLeft size={22} color={theme.text} />
             </TouchableOpacity>
 
-            <View style={styles.topBarCenter}>
+            <View style={[styles.topBarCenter, { minWidth: 0 }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={[styles.topBarTitle, { color: theme.text }]}>Referidos & Prospectos</Text>
-                <View style={styles.headerTag}>
+                <Text style={[styles.topBarTitle, { color: theme.text, flexShrink: 1 }]} numberOfLines={1}>Referidos & Prospectos</Text>
+                <View style={[styles.headerTag, { flexShrink: 0 }]}>
                   <Text style={styles.headerTagText}>NUEVO</Text>
                 </View>
               </View>
@@ -545,7 +545,7 @@ export default function ReferidosScreen() {
               {/* Campo 3: Nombre del Apoderado */}
               <View style={styles.fieldGroup}>
                 <View style={styles.fieldLabelRow}>
-                  <Text style={[styles.fieldLabel, { color: theme.text }]}>3. Nombre del Apoderado *</Text>
+                  <Text style={[styles.fieldLabel, { color: theme.text }]}>3. Apoderado / Tutor *</Text>
                   <Text style={styles.fieldHelper}>Mamá, Papá o Tutor</Text>
                 </View>
                 <View style={[styles.inputContainer, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -564,7 +564,7 @@ export default function ReferidosScreen() {
               {/* Campo 4: Teléfono de Referencia */}
               <View style={styles.fieldGroup}>
                 <View style={styles.fieldLabelRow}>
-                  <Text style={[styles.fieldLabel, { color: theme.text }]}>4. Número de Teléfono de Referencia *</Text>
+                  <Text style={[styles.fieldLabel, { color: theme.text }]}>4. Celular / Teléfono *</Text>
                   <Text style={styles.fieldRequired}>Para WhatsApp</Text>
                 </View>
                 <View style={[styles.inputContainer, { backgroundColor: theme.surface, borderColor: theme.border }]}>

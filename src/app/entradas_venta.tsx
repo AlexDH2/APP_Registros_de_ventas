@@ -266,14 +266,14 @@ export default function EntradasVentaScreen() {
               <ArrowLeft size={22} color={theme.text} />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.topBarCenter} onPress={handleCambiarNombreColaborador}>
-              <Text style={[styles.topBarTitle, { color: theme.text }]}>Venta de Entradas</Text>
+            <TouchableOpacity style={[styles.topBarCenter, { minWidth: 0 }]} onPress={handleCambiarNombreColaborador}>
+              <Text style={[styles.topBarTitle, { color: theme.text, flexShrink: 1 }]} numberOfLines={1}>Venta de Entradas</Text>
               <Text style={[styles.topBarSub, { color: theme.textMuted }]} numberOfLines={1}>
                 Colaborador: {colaboradorNombre} ✎
               </Text>
             </TouchableOpacity>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
               <TouchableOpacity
                 style={[
                   styles.excelHeaderBtn,
@@ -288,7 +288,7 @@ export default function EntradasVentaScreen() {
                 ) : (
                   <>
                     <FileSpreadsheet size={15} color="#ffffff" />
-                    <Text style={styles.excelHeaderBtnText}>Descargar Reporte</Text>
+                    <Text style={styles.excelHeaderBtnText}>{isDesktop ? 'Descargar Reporte' : 'Reporte'}</Text>
                   </>
                 )}
               </TouchableOpacity>
