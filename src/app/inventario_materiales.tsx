@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
   Modal,
   Platform,
   KeyboardAvoidingView,
@@ -44,6 +43,7 @@ import {
   fetchIndumentariaTodasSedes,
   guardarIndumentariaSede,
 } from '../lib/materialesService';
+import { appAlert } from '../lib/alert';
 
 export default function InventarioMaterialesScreen() {
   const { theme, isDark } = useAppTheme();
@@ -146,7 +146,7 @@ export default function InventarioMaterialesScreen() {
       });
     } catch (e) {
       console.error('Error al ajustar cantidad rápida:', e);
-      Alert.alert('Error', 'No se pudo actualizar el stock en Supabase.');
+      appAlert('Error', 'No se pudo actualizar el stock en Supabase.');
       cargarTodo();
     }
   };
@@ -177,9 +177,9 @@ export default function InventarioMaterialesScreen() {
       await guardarMaterialSede(payload);
       setModalEditarMeses(false);
       cargarTodo();
-      Alert.alert('Éxito', 'Cantidades mensuales actualizadas correctamente.');
+      appAlert('Éxito', 'Cantidades mensuales actualizadas correctamente.');
     } catch (e) {
-      Alert.alert('Error', 'No se pudieron guardar los cambios.');
+      appAlert('Error', 'No se pudieron guardar los cambios.');
     } finally {
       setGuardando(false);
     }
@@ -188,7 +188,7 @@ export default function InventarioMaterialesScreen() {
   // Manejador: Crear nuevo material en la sede activa
   const handleCrearNuevoMaterial = async () => {
     if (!formMaterialNombre.trim()) {
-      Alert.alert('Campo Requerido', 'Ingresa el nombre del material.');
+      appAlert('Campo Requerido', 'Ingresa el nombre del material.');
       return;
     }
 
@@ -204,11 +204,12 @@ export default function InventarioMaterialesScreen() {
 
       setModalNuevoMaterial(false);
       setFormMaterialNombre('');
+      setFormMaterialCategoria('Conos');
       setFormMaterialCantidad('0');
       cargarTodo();
-      Alert.alert('Material Registrado', `Se agregó "${formMaterialNombre.trim()}" a ${sedeSeleccionada}.`);
+      appAlert('Material Registrado', `Se agregó "${formMaterialNombre.trim()}" a ${sedeSeleccionada}.`);
     } catch (e) {
-      Alert.alert('Error', 'No se pudo registrar el material.');
+      appAlert('Error', 'No se pudo registrar el material.');
     } finally {
       setGuardando(false);
     }
@@ -237,9 +238,9 @@ export default function InventarioMaterialesScreen() {
       await guardarIndumentariaSede(indumentariaEnEdicion.sede_nombre, tallasNumericas);
       setModalEditarIndumentaria(false);
       cargarTodo();
-      Alert.alert('Éxito', `Stock de tallas para ${indumentariaEnEdicion.sede_nombre} actualizado.`);
+      appAlert('Éxito', `Stock de tallas para ${indumentariaEnEdicion.sede_nombre} actualizado.`);
     } catch (e) {
-      Alert.alert('Error', 'No se pudo guardar la indumentaria.');
+      appAlert('Error', 'No se pudo guardar la indumentaria.');
     } finally {
       setGuardando(false);
     }
@@ -248,7 +249,7 @@ export default function InventarioMaterialesScreen() {
   // Manejador: Agregar nueva sede
   const handleAgregarNuevaSede = () => {
     if (!nuevaSedeInput.trim()) {
-      Alert.alert('Nombre Requerido', 'Por favor escribe el nombre de la sede.');
+      appAlert('Nombre Requerido', 'Por favor escribe el nombre de la sede.');
       return;
     }
     const nombreLimpio = nuevaSedeInput.toUpperCase().trim();
@@ -642,7 +643,7 @@ export default function InventarioMaterialesScreen() {
           <View style={[styles.modalContent, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>Nuevo Material en {sedeSeleccionada}</Text>
-              <TouchableOpacity onPress={() => setModalNuevoMaterial(false)}>
+              <TouchableOpacity onPress={() => { setModalNuevoMaterial(false); setFormMaterialCategoria('Conos'); }}>
                 <X size={20} color={theme.textMuted} />
               </TouchableOpacity>
             </View>
@@ -660,7 +661,7 @@ export default function InventarioMaterialesScreen() {
 
             <View style={styles.formGroup}>
               <Text style={[styles.formLabel, { color: theme.text }]}>Categoría</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 4 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 4 }}>
                 {['Conos', 'Aros', 'Platos', 'Escaleras', 'Varillas', 'Balones', 'Accesorios', 'Seguridad'].map((cat) => {
                   const sel = formMaterialCategoria === cat;
                   return (
@@ -677,7 +678,7 @@ export default function InventarioMaterialesScreen() {
                     </TouchableOpacity>
                   );
                 })}
-              </ScrollView>
+              </View>
             </View>
 
             <View style={styles.formGroup}>

@@ -10,6 +10,7 @@ import {
   Poppins_800ExtraBold,
 } from '@expo-google-fonts/poppins';
 import { ThemeProvider, useAppTheme } from '../context/ThemeContext';
+import AppAlertHost from '../components/AppAlertHost';
 
 function NavigationStack() {
   const { theme, isDark } = useAppTheme();
@@ -78,6 +79,7 @@ export default function Layout() {
   return (
     <ThemeProvider>
       <NavigationStack />
+      <AppAlertHost />
     </ThemeProvider>
   );
 }

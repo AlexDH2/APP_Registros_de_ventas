@@ -6,17 +6,17 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Alert,
   ActivityIndicator,
-  FlatList,
-  useColorScheme,
   Platform,
-  KeyboardAvoidingView
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { supabase } from '../../lib/supabase';
-import { colors, fonts } from '../../theme';
+import { fonts } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
+import { useRequireRole } from '../../lib/auth';
 import AnimatedButton from '../../components/AnimatedButton';
 import {
   Building2,
@@ -25,13 +25,13 @@ import {
   Zap,
   DollarSign,
   Receipt,
-  Clock,
   History
 } from 'lucide-react-native';
+import { appAlert } from '../../lib/alert';
 
 export default function AlmacenCentralScreen() {
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === 'dark' ? colors.dark : colors.light;
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN', 'LOGISTICA'], 'Acceso exclusivo para Administrador o Logística.');
+  const { theme, isDark } = useAppTheme();
 
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'STOCK' | 'COMPRA' | 'HISTORIAL'>('STOCK');
@@ -45,6 +45,8 @@ export default function AlmacenCentralScreen() {
   const [unidadesPorFardoAgua, setUnidadesPorFardoAgua] = useState('20');
   const [fardosGatorade, setFardosGatorade] = useState('');
   const [unidadesPorFardoGatorade, setUnidadesPorFardoGatorade] = useState('12');
+  const [costoAgua, setCostoAgua] = useState('');
+  const [costoGatorade, setCostoGatorade] = useState('');
   const [costoTotal, setCostoTotal] = useState('');
 
   // Historial de Compras
@@ -52,26 +54,26 @@ export default function AlmacenCentralScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadData();
-    }, [])
+      if (authorized) {
+        loadData();
+      }
+    }, [authorized])
   );
 
   const loadData = async () => {
     setLoading(true);
     try {
-      // 1. Cargar stock central y sincronizar sede Oficina
-      const { data: central } = await supabase.from('almacen_central').select('*').eq('id', 1).single();
+      // 1. Cargar stock central sin arrojar 406 si aún no existe fila id=1
+      const { data: central } = await supabase
+        .from('almacen_central')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle();
+
       if (central) {
         setStockCentral({ agua: central.agua_stock, gatorade: central.gatorade_stock });
-
-        // Mantener sincronizado el inventario de la sede "Oficina"
-        const { data: sedeOfi } = await supabase.from('sedes').select('id').ilike('nombre', 'oficina').single();
-        if (sedeOfi) {
-          await supabase.from('inventario_bebidas').update({
-            agua_cantidad: central.agua_stock,
-            gatorade_cantidad: central.gatorade_stock
-          }).eq('sede_id', sedeOfi.id);
-        }
+      } else {
+        setStockCentral({ agua: 0, gatorade: 0 });
       }
 
       // 2. Cargar compras
@@ -88,33 +90,63 @@ export default function AlmacenCentralScreen() {
     }
   };
 
-  const totalAguaCalculada = (parseInt(fardosAgua) || 0) * (parseInt(unidadesPorFardoAgua) || 20);
-  const totalGatoradeCalculada = (parseInt(fardosGatorade) || 0) * (parseInt(unidadesPorFardoGatorade) || 12);
+  const parseNonNegInt = (val: string) => Math.max(0, parseInt(val, 10) || 0);
+  const parseNonNegFloat = (val: string) => Math.max(0, parseFloat(val) || 0);
+
+  const fardosAguaNum = parseNonNegInt(fardosAgua);
+  const uxFardoAguaNum = unidadesPorFardoAgua.trim() === '' ? 0 : parseNonNegInt(unidadesPorFardoAgua);
+  const fardosGatNum = parseNonNegInt(fardosGatorade);
+  const uxCajaGatNum = unidadesPorFardoGatorade.trim() === '' ? 0 : parseNonNegInt(unidadesPorFardoGatorade);
+
+  const totalAguaCalculada = fardosAguaNum * uxFardoAguaNum;
+  const totalGatoradeCalculada = fardosGatNum * uxCajaGatNum;
   const totalBotellas = totalAguaCalculada + totalGatoradeCalculada;
-  const costoTotalNum = parseFloat(costoTotal) || 0;
+
+  const costoAguaNum = parseNonNegFloat(costoAgua);
+  const costoGatNum = parseNonNegFloat(costoGatorade);
+  const usarSubtotales = costoAguaNum > 0 || costoGatNum > 0;
+  const costoTotalNum = usarSubtotales
+    ? Number((costoAguaNum + costoGatNum).toFixed(2))
+    : parseNonNegFloat(costoTotal);
+
+  const costoUnitarioAgua =
+    totalAguaCalculada > 0
+      ? usarSubtotales
+        ? costoAguaNum / totalAguaCalculada
+        : costoTotalNum / totalBotellas
+      : 0;
+  const costoUnitarioGat =
+    totalGatoradeCalculada > 0
+      ? usarSubtotales
+        ? costoGatNum / totalGatoradeCalculada
+        : costoTotalNum / totalBotellas
+      : 0;
+
   const costoUnitarioAprox = totalBotellas > 0 ? costoTotalNum / totalBotellas : 0;
 
   const handleGuardarCompra = async () => {
-    if (!proveedor.trim()) return Alert.alert('Aviso', 'Ingresa el nombre del proveedor');
-    if (totalBotellas <= 0) return Alert.alert('Aviso', 'Indica las cantidades compradas');
-    if (costoTotalNum <= 0) return Alert.alert('Aviso', 'Indica el costo total de la compra');
+    if (!proveedor.trim()) return appAlert('Aviso', 'Ingresa el nombre del proveedor');
+    if (totalBotellas <= 0) return appAlert('Aviso', 'Indica las cantidades compradas');
+    if (costoTotalNum <= 0) return appAlert('Aviso', 'Indica el costo total (o subtotales) de la compra');
 
     setLoading(true);
     try {
+      const usuarioNombre = (await AsyncStorage.getItem('usuario_nombre')) || 'Administrador';
+
       // 1. Insertar compra
       const { error: compErr } = await supabase.from('compras_proveedor').insert([{
         proveedor: proveedor.trim(),
         agua_comprada: totalAguaCalculada,
         gatorade_comprada: totalGatoradeCalculada,
         costo_total: costoTotalNum,
-        costo_unitario_agua: costoUnitarioAprox,
-        costo_unitario_gatorade: costoUnitarioAprox,
-        registrado_por: 'Administrador'
+        costo_unitario_agua: Number(costoUnitarioAgua.toFixed(4)),
+        costo_unitario_gatorade: Number(costoUnitarioGat.toFixed(4)),
+        registrado_por: usuarioNombre
       }]);
       if (compErr) throw compErr;
 
       // 2. Sumar a Almacén Central
-      const { data: central } = await supabase.from('almacen_central').select('*').eq('id', 1).single();
+      const { data: central } = await supabase.from('almacen_central').select('*').eq('id', 1).maybeSingle();
       const nuevoAgua = (central ? central.agua_stock : 0) + totalAguaCalculada;
       const nuevoGatorade = (central ? central.gatorade_stock : 0) + totalGatoradeCalculada;
 
@@ -132,34 +164,44 @@ export default function AlmacenCentralScreen() {
         }]);
       }
 
-      // 3. Sincronizar automáticamente en el inventario de la sede "Oficina"
+      // 3. Sincronizar automáticamente en el inventario de la sede "Oficina" si existe
       const { data: sedeOficina } = await supabase
         .from('sedes')
         .select('id')
         .ilike('nombre', 'oficina')
-        .single();
+        .maybeSingle();
 
       if (sedeOficina) {
-        await supabase.from('inventario_bebidas').update({
-          agua_cantidad: nuevoAgua,
-          gatorade_cantidad: nuevoGatorade
-        }).eq('sede_id', sedeOficina.id);
+        const { data: invOfi } = await supabase
+          .from('inventario_bebidas')
+          .select('id, agua_cantidad, gatorade_cantidad')
+          .eq('sede_id', sedeOficina.id)
+          .maybeSingle();
+
+        if (invOfi) {
+          await supabase.from('inventario_bebidas').update({
+            agua_cantidad: (invOfi.agua_cantidad || 0) + totalAguaCalculada,
+            gatorade_cantidad: (invOfi.gatorade_cantidad || 0) + totalGatoradeCalculada
+          }).eq('id', invOfi.id);
+        }
       }
 
-      Alert.alert(
+      appAlert(
         '¡Compra Registrada!',
-        `Se añadieron ${totalAguaCalculada} Aguas y ${totalGatoradeCalculada} Gatorades al Almacén Central y a la sede Oficina.`
+        `Se añadieron ${totalAguaCalculada} Aguas y ${totalGatoradeCalculada} Gatorades al Almacén Central.`
       );
 
       // Limpiar formulario
       setProveedor('');
       setFardosAgua('');
       setFardosGatorade('');
+      setCostoAgua('');
+      setCostoGatorade('');
       setCostoTotal('');
       setActiveTab('STOCK');
       await loadData();
     } catch (err: any) {
-      Alert.alert('Error', 'No se pudo guardar la compra: ' + err.message);
+      appAlert('Error', 'No se pudo guardar la compra: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -184,6 +226,15 @@ export default function AlmacenCentralScreen() {
     textMuted: { fontFamily: fonts.regular, color: theme.textMuted, fontSize: 13 },
   });
 
+  if (authorized === null) {
+    return (
+      <SafeAreaView style={[dynamicStyles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </SafeAreaView>
+    );
+  }
+  if (!authorized) return null;
+
   return (
     <SafeAreaView style={dynamicStyles.container}>
       <KeyboardAvoidingView 
@@ -200,8 +251,8 @@ export default function AlmacenCentralScreen() {
         <View style={[
           styles.tabBar, 
           { 
-            backgroundColor: colorScheme === 'dark' ? '#0f172a' : '#f1f5f9',
-            borderColor: colorScheme === 'dark' ? '#334155' : '#e2e8f0',
+            backgroundColor: isDark ? '#0f172a' : '#f1f5f9',
+            borderColor: isDark ? '#334155' : '#e2e8f0',
           }
         ]}>
           <TouchableOpacity
@@ -395,21 +446,57 @@ export default function AlmacenCentralScreen() {
               <Text style={styles.helperText}>= {totalGatoradeCalculada} botellas de Gatorade en total</Text>
 
               {/* Costo */}
-              <Text style={[styles.inputLabel, { color: theme.text, marginTop: 16 }]}>Costo Total Pagado (S/) *</Text>
-              <TextInput
-                style={[styles.inputBox, { borderColor: theme.border, color: theme.text }]}
-                placeholder="Ej. 180.50"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="decimal-pad"
-                value={costoTotal}
-                onChangeText={setCostoTotal}
-              />
+              <Text style={[styles.inputLabel, { color: theme.text, marginTop: 16 }]}>Costos por Producto (Opcional si difieren)</Text>
+              <View style={styles.rowInputs}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.microLabel}>Costo Agua (S/)</Text>
+                  <TextInput
+                    style={[styles.inputBox, { borderColor: theme.border, color: theme.text }]}
+                    placeholder="Ej. 15.00"
+                    placeholderTextColor={theme.textMuted}
+                    keyboardType="decimal-pad"
+                    value={costoAgua}
+                    onChangeText={setCostoAgua}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.microLabel}>Costo Gatorade (S/)</Text>
+                  <TextInput
+                    style={[styles.inputBox, { borderColor: theme.border, color: theme.text }]}
+                    placeholder="Ej. 30.00"
+                    placeholderTextColor={theme.textMuted}
+                    keyboardType="decimal-pad"
+                    value={costoGatorade}
+                    onChangeText={setCostoGatorade}
+                  />
+                </View>
+              </View>
+
+              {!usarSubtotales ? (
+                <>
+                  <Text style={[styles.inputLabel, { color: theme.text, marginTop: 14 }]}>O Costo Total Pagado (S/) *</Text>
+                  <TextInput
+                    style={[styles.inputBox, { borderColor: theme.border, color: theme.text }]}
+                    placeholder="Ej. 180.50"
+                    placeholderTextColor={theme.textMuted}
+                    keyboardType="decimal-pad"
+                    value={costoTotal}
+                    onChangeText={setCostoTotal}
+                  />
+                </>
+              ) : (
+                <Text style={[styles.helperText, { marginTop: 8 }]}>
+                  Costo Total calculado: S/ {costoTotalNum.toFixed(2)}
+                </Text>
+              )}
 
               {totalBotellas > 0 && costoTotalNum > 0 && (
                 <View style={[styles.calcBox, { backgroundColor: theme.primaryLight }]}>
                   <DollarSign color={theme.primary} size={20} />
-                  <Text style={[styles.calcText, { color: theme.primary }]}>
-                    Costo unitario aprox: S/ {costoUnitarioAprox.toFixed(2)} por botella
+                  <Text style={[styles.calcText, { color: theme.primary, flex: 1 }]}>
+                    {usarSubtotales
+                      ? `Unitario: ${totalAguaCalculada > 0 ? `Agua S/ ${costoUnitarioAgua.toFixed(2)}` : ''}${totalAguaCalculada > 0 && totalGatoradeCalculada > 0 ? ' • ' : ''}${totalGatoradeCalculada > 0 ? `Gat S/ ${costoUnitarioGat.toFixed(2)}` : ''}`
+                      : `Costo unitario aprox: S/ ${costoUnitarioAprox.toFixed(2)} por botella`}
                   </Text>
                 </View>
               )}
@@ -436,8 +523,10 @@ export default function AlmacenCentralScreen() {
               compras.map((item) => (
                 <View key={item.id} style={dynamicStyles.card}>
                   <View style={styles.compraHeaderRow}>
-                    <Text style={[styles.compraProv, { color: theme.text }]}>{item.proveedor}</Text>
-                    <Text style={styles.compraTotal}>S/ {Number(item.costo_total).toFixed(2)}</Text>
+                    <Text style={[styles.compraProv, { color: theme.text, flexShrink: 1, marginRight: 8 }]} numberOfLines={1}>
+                      {item.proveedor}
+                    </Text>
+                    <Text style={[styles.compraTotal, { flexShrink: 0 }]}>S/ {Number(item.costo_total).toFixed(2)}</Text>
                   </View>
 
                   <Text style={[styles.compraDate, { color: theme.textMuted }]}>
@@ -445,13 +534,13 @@ export default function AlmacenCentralScreen() {
                   </Text>
 
                   <View style={styles.compraBadges}>
-                    <View style={[styles.cBadge, { backgroundColor: '#e0f2fe' }]}>
-                      <Droplets color="#0ea5e9" size={14} />
-                      <Text style={styles.cBadgeText}>+{item.agua_comprada} Agua</Text>
+                    <View style={[styles.cBadge, { backgroundColor: isDark ? '#0c4a6e' : '#e0f2fe' }]}>
+                      <Droplets color={isDark ? '#38bdf8' : '#0ea5e9'} size={14} />
+                      <Text style={[styles.cBadgeText, { color: isDark ? '#e0f2fe' : '#334155' }]}>+{item.agua_comprada} Agua</Text>
                     </View>
-                    <View style={[styles.cBadge, { backgroundColor: '#fef3c7' }]}>
-                      <Zap color="#d97706" size={14} />
-                      <Text style={styles.cBadgeText}>+{item.gatorade_comprada} Gatorade</Text>
+                    <View style={[styles.cBadge, { backgroundColor: isDark ? '#451a03' : '#fef3c7' }]}>
+                      <Zap color={isDark ? '#fbbf24' : '#d97706'} size={14} />
+                      <Text style={[styles.cBadgeText, { color: isDark ? '#fef3c7' : '#334155' }]}>+{item.gatorade_comprada} Gatorade</Text>
                     </View>
                   </View>
                 </View>

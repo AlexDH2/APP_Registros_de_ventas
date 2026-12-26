@@ -5,15 +5,14 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
-  useColorScheme
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, router } from 'expo-router';
 import { supabase } from '../../lib/supabase';
-import { colors, fonts } from '../../theme';
-import AnimatedButton from '../../components/AnimatedButton';
+import { fonts } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
+import { useRequireRole } from '../../lib/auth';
 import {
   Inbox,
   Clock,
@@ -22,13 +21,12 @@ import {
   Zap,
   Truck,
   CheckCircle,
-  XCircle,
-  AlertCircle
 } from 'lucide-react-native';
+import { appAlert } from '../../lib/alert';
 
 export default function PedidosLogisticaScreen() {
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === 'dark' ? colors.dark : colors.light;
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN', 'LOGISTICA'], 'Acceso exclusivo para Logística o Administrador.');
+  const { theme, isDark } = useAppTheme();
 
   const [pedidos, setPedidos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,8 +35,10 @@ export default function PedidosLogisticaScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadPedidos();
-    }, [filtro])
+      if (authorized) {
+        loadPedidos();
+      }
+    }, [authorized, filtro])
   );
 
   const loadPedidos = async () => {
@@ -61,7 +61,7 @@ export default function PedidosLogisticaScreen() {
       if (error) throw error;
       setPedidos(data || []);
     } catch (e: any) {
-      Alert.alert('Error', 'No se pudieron cargar los pedidos: ' + e.message);
+      appAlert('Error', 'No se pudieron cargar los pedidos: ' + e.message);
     } finally {
       setLoading(false);
     }
@@ -80,10 +80,10 @@ export default function PedidosLogisticaScreen() {
         .eq('id', pedidoId);
 
       if (error) throw error;
-      Alert.alert('Actualizado', `El pedido pasó a estado: ${nuevoEstado}`);
+      appAlert('Actualizado', `El pedido pasó a estado: ${nuevoEstado}`);
       loadPedidos();
     } catch (err: any) {
-      Alert.alert('Error', 'No se pudo actualizar: ' + err.message);
+      appAlert('Error', 'No se pudo actualizar: ' + err.message);
     } finally {
       isUpdatingRef.current = false;
     }
@@ -128,13 +128,13 @@ export default function PedidosLogisticaScreen() {
         </Text>
 
         <View style={styles.qtyRow}>
-          <View style={[styles.qtyChip, { backgroundColor: '#e0f2fe' }]}>
-            <Droplets color="#0ea5e9" size={16} />
-            <Text style={styles.qtyChipText}>{item.agua_solicitada} Aguas</Text>
+          <View style={[styles.qtyChip, { backgroundColor: isDark ? '#0c4a6e' : '#e0f2fe' }]}>
+            <Droplets color={isDark ? '#38bdf8' : '#0ea5e9'} size={16} />
+            <Text style={[styles.qtyChipText, { color: isDark ? '#e0f2fe' : '#334155' }]}>{item.agua_solicitada} Aguas</Text>
           </View>
-          <View style={[styles.qtyChip, { backgroundColor: '#fef3c7' }]}>
-            <Zap color="#d97706" size={16} />
-            <Text style={styles.qtyChipText}>{item.gatorade_solicitada} Gatorades</Text>
+          <View style={[styles.qtyChip, { backgroundColor: isDark ? '#451a03' : '#fef3c7' }]}>
+            <Zap color={isDark ? '#fbbf24' : '#d97706'} size={16} />
+            <Text style={[styles.qtyChipText, { color: isDark ? '#fef3c7' : '#334155' }]}>{item.gatorade_solicitada} Gatorades</Text>
           </View>
         </View>
 
@@ -171,11 +171,14 @@ export default function PedidosLogisticaScreen() {
 
           {item.estado === 'EN_RUTA' && (
             <View style={{ width: '100%', gap: 10 }}>
-              <View style={styles.enRutaNotice}>
-                <Clock color="#2563eb" size={16} />
+              <View style={[
+                styles.enRutaNotice,
+                isDark && { backgroundColor: '#1e3a8a33', borderColor: '#1e40af' }
+              ]}>
+                <Clock color={isDark ? '#60a5fa' : '#2563eb'} size={16} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.enRutaTitle}>🚚 En Ruta hacia Sede</Text>
-                  <Text style={styles.enRutaSub}>
+                  <Text style={[styles.enRutaTitle, isDark && { color: '#93c5fd' }]}>🚚 En Ruta hacia Sede</Text>
+                  <Text style={[styles.enRutaSub, isDark && { color: '#bfdbfe' }]}>
                     Esperando confirmación física del profesor o auxiliar en la sede para marcarse como COMPLETADO.
                   </Text>
                 </View>
@@ -221,6 +224,15 @@ export default function PedidosLogisticaScreen() {
     );
   };
 
+  if (authorized === null) {
+    return (
+      <SafeAreaView style={[dynamicStyles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </SafeAreaView>
+    );
+  }
+  if (!authorized) return null;
+
   return (
     <SafeAreaView style={dynamicStyles.container}>
       <View style={styles.header}>
@@ -237,11 +249,16 @@ export default function PedidosLogisticaScreen() {
             key={f}
             style={[
               styles.filterChip,
+              { backgroundColor: theme.card, borderColor: theme.border },
               filtro === f && { backgroundColor: theme.primary, borderColor: theme.primary }
             ]}
             onPress={() => setFiltro(f)}
           >
-            <Text style={[styles.filterChipText, filtro === f && { color: 'white', fontFamily: fonts.bold }]}>
+            <Text style={[
+              styles.filterChipText,
+              { color: theme.textMuted },
+              filtro === f && { color: 'white', fontFamily: fonts.bold }
+            ]}>
               {f === 'PENDIENTE' ? 'Pendientes' : f === 'EN_RUTA' ? 'En Ruta' : f === 'COMPLETADO' ? 'Listos' : 'Todos'}
             </Text>
           </TouchableOpacity>

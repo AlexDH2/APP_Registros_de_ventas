@@ -1,16 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Linking, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import { Truck, MapPin, Image as ImageIcon, Sparkles, AlertCircle, CheckCircle2 } from 'lucide-react-native';
+import { appAlert } from '../../lib/alert';
+import { useAppTheme } from '../../context/ThemeContext';
+import { useRequireRole } from '../../lib/auth';
+import { fonts } from '../../theme';
 
 export default function AdminLogisticsScreen() {
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN', 'LOGISTICA'], 'Acceso exclusivo para Logística o Administrador.');
+  const { theme, isDark } = useAppTheme();
   const [entregas, setEntregas] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    if (authorized) {
+      loadData();
+    }
+  }, [authorized]);
 
   const loadData = async () => {
     setLoading(true);
@@ -35,7 +43,7 @@ export default function AdminLogisticsScreen() {
         setEntregas(data || []);
       }
     } catch (e) {
-      Alert.alert('Error', 'No se pudo cargar el historial logístico');
+      appAlert('Error', 'No se pudo cargar el historial logístico');
     } finally {
       setLoading(false);
     }
@@ -47,13 +55,13 @@ export default function AdminLogisticsScreen() {
     const isCompleto = item.condicion_envio === 'COMPLETO' || (item.descripcion && item.descripcion.includes('[COMPLETO'));
 
     return (
-      <View style={styles.card}>
+      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
         <View style={styles.cardHeader}>
-          <View style={styles.sedeBadge}>
+          <View style={[styles.sedeBadge, { backgroundColor: isDark ? '#1e3a8a33' : '#eff6ff' }]}>
             <MapPin color="#2563eb" size={16} />
             <Text style={styles.sedeText}>{item.sedes?.nombre || 'Sede'}</Text>
           </View>
-          <Text style={styles.dateText}>
+          <Text style={[styles.dateText, { color: theme.textMuted }]}>
             {new Date(item.fecha).toLocaleDateString()} {new Date(item.fecha).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </Text>
         </View>
@@ -87,25 +95,25 @@ export default function AdminLogisticsScreen() {
         )}
 
         {item.descripcion && (
-          <Text style={styles.descText}>
+          <Text style={[styles.descText, { color: theme.text }]}>
             {item.descripcion}
           </Text>
         )}
 
         {item.motivo_condicion && (
-          <Text style={styles.motivoText}>
+          <Text style={[styles.motivoText, { color: theme.textMuted }]}>
             💬 Motivo: "{item.motivo_condicion}"
           </Text>
         )}
 
         <View style={styles.itemsRow}>
-          <View style={styles.itemBox}>
-            <Text style={styles.itemLabel}>Agua</Text>
-            <Text style={styles.itemValue}>+{item.agua_entregada}</Text>
+          <View style={[styles.itemBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.itemLabel, { color: theme.textMuted }]}>Agua</Text>
+            <Text style={[styles.itemValue, { color: theme.text }]}>+{item.agua_entregada}</Text>
           </View>
-          <View style={styles.itemBox}>
-            <Text style={styles.itemLabel}>Gatorade</Text>
-            <Text style={styles.itemValue}>+{item.gatorade_entregada}</Text>
+          <View style={[styles.itemBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.itemLabel, { color: theme.textMuted }]}>Gatorade</Text>
+            <Text style={[styles.itemValue, { color: theme.text }]}>+{item.gatorade_entregada}</Text>
           </View>
         </View>
 
@@ -119,14 +127,23 @@ export default function AdminLogisticsScreen() {
     );
   };
 
+  if (authorized === null) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </SafeAreaView>
+    );
+  }
+  if (!authorized) return null;
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Auditoría Logística</Text>
-        <Text style={styles.subtitle}>Historial de abastecimiento a sedes</Text>
+        <Text style={[styles.title, { color: theme.text, fontFamily: fonts.extraBold }]}>Auditoría Logística</Text>
+        <Text style={[styles.subtitle, { color: theme.textMuted, fontFamily: fonts.regular }]}>Historial de abastecimiento a sedes</Text>
       </View>
 
-      {loading ? <ActivityIndicator size="large" color="#0f172a" style={{ marginTop: 50 }} /> : (
+      {loading ? <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 50 }} /> : (
         <FlatList
           data={entregas}
           keyExtractor={item => item.id.toString()}
@@ -134,8 +151,8 @@ export default function AdminLogisticsScreen() {
           renderItem={renderItem}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Truck color="#cbd5e1" size={50} />
-              <Text style={styles.emptyText}>No hay entregas registradas.</Text>
+              <Truck color={theme.textMuted} size={50} />
+              <Text style={[styles.emptyText, { color: theme.textMuted }]}>No hay entregas registradas.</Text>
             </View>
           }
         />

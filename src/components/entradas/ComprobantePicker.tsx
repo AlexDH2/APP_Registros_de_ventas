@@ -5,11 +5,11 @@ import {
   StyleSheet,
   TouchableOpacity,
   Image,
-  Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, ImageIcon, Trash2 } from 'lucide-react-native';
 import { fonts } from '../../theme';
+import { appAlert } from '../../lib/alert';
 
 interface ComprobantePickerProps {
   image: ImagePicker.ImagePickerAsset | null;
@@ -28,7 +28,7 @@ export default function ComprobantePicker({
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(
+        appAlert(
           'Permiso Denegado',
           'Se necesita acceso a la cámara para tomar la foto del comprobante.'
         );
@@ -47,7 +47,7 @@ export default function ComprobantePicker({
       }
     } catch (err) {
       console.warn('Error al abrir cámara:', err);
-      Alert.alert('Error', 'No se pudo abrir la cámara.');
+      appAlert('Error', 'No se pudo abrir la cámara.');
     }
   };
 
@@ -55,7 +55,7 @@ export default function ComprobantePicker({
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(
+        appAlert(
           'Permiso Denegado',
           'Se necesita permiso a la galería para seleccionar la captura.'
         );
@@ -74,7 +74,7 @@ export default function ComprobantePicker({
       }
     } catch (err) {
       console.warn('Error al abrir galería:', err);
-      Alert.alert('Error', 'No se pudo abrir la galería.');
+      appAlert('Error', 'No se pudo abrir la galería.');
     }
   };
 

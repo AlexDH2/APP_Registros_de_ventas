@@ -27,22 +27,25 @@ CREATE INDEX IF NOT EXISTS idx_referidos_estado ON public.referidos_alumnos(esta
 CREATE INDEX IF NOT EXISTS idx_referidos_created_at ON public.referidos_alumnos(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_referidos_telefono ON public.referidos_alumnos(telefono_referencia);
 
--- Seguridad RLS (Row Level Security)
+-- Seguridad RLS (Row Level Security) y permisos explícitos de Data API
 ALTER TABLE public.referidos_alumnos ENABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.referidos_alumnos TO anon, authenticated;
+GRANT USAGE, SELECT ON SEQUENCE public.referidos_alumnos_id_seq TO anon, authenticated;
 
 -- Políticas de acceso
 DROP POLICY IF EXISTS "Permitir lectura de referidos" ON public.referidos_alumnos;
 CREATE POLICY "Permitir lectura de referidos" 
-    ON public.referidos_alumnos FOR SELECT USING (true);
+    ON public.referidos_alumnos FOR SELECT TO anon, authenticated USING (true);
 
 DROP POLICY IF EXISTS "Permitir insercion de referidos" ON public.referidos_alumnos;
 CREATE POLICY "Permitir insercion de referidos" 
-    ON public.referidos_alumnos FOR INSERT WITH CHECK (true);
+    ON public.referidos_alumnos FOR INSERT TO anon, authenticated WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Permitir actualizacion de referidos" ON public.referidos_alumnos;
 CREATE POLICY "Permitir actualizacion de referidos" 
-    ON public.referidos_alumnos FOR UPDATE USING (true);
+    ON public.referidos_alumnos FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Permitir eliminacion de referidos" ON public.referidos_alumnos;
 CREATE POLICY "Permitir eliminacion de referidos" 
-    ON public.referidos_alumnos FOR DELETE USING (true);
+    ON public.referidos_alumnos FOR DELETE TO anon, authenticated USING (true);

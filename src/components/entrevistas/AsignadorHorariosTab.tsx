@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
-  Alert,
 } from 'react-native';
 import {
   Clock,
@@ -32,6 +31,7 @@ import {
 import { fetchTurnosStaff } from '../../lib/staffService';
 import { DatosFichaPostulante } from './FichaPostulanteInicial';
 import { fonts } from '../../theme';
+import { appAlert } from '../../lib/alert';
 
 interface Props {
   fichaActiva?: DatosFichaPostulante | null;
@@ -110,7 +110,7 @@ export default function AsignadorHorariosTab({
       // Verificar si choca con los que ya están seleccionados
       const conflicto = verificarConflictoConSeleccionados(turno, turnosSeleccionados);
       if (conflicto.hasConflict) {
-        Alert.alert(
+        appAlert(
           'Conflicto de Horario Detectado',
           `No se puede asignar este turno porque ${conflicto.motivo}.\n\nPor favor deselecciona el turno anterior si deseas asignar este.`
         );
@@ -126,12 +126,12 @@ export default function AsignadorHorariosTab({
 
   const handleGuardar = async () => {
     if (!nombre.trim()) {
-      Alert.alert('Datos Incompletos', 'Por favor ingresa el nombre completo del postulante.');
+      appAlert('Datos Incompletos', 'Por favor ingresa el nombre completo del postulante.');
       return;
     }
 
     if (selectedShiftIds.length === 0) {
-      Alert.alert(
+      appAlert(
         'Sin Horarios',
         '¿Deseas guardar al candidato sin ningún turno asignado aún?',
         [
@@ -182,7 +182,7 @@ export default function AsignadorHorariosTab({
       setNotas('');
       setSelectedShiftIds([]);
 
-      Alert.alert(
+      appAlert(
         '¡Candidato Guardado!',
         `Se registró la ficha de ${nuevoCandidato.nombre} con ${totalTurnos} turno(s) (${totalHoras} hrs/semana).`,
         [
@@ -191,7 +191,7 @@ export default function AsignadorHorariosTab({
         ]
       );
     } catch (e: any) {
-      Alert.alert('Error al guardar', e.message || 'No se pudo guardar el candidato.');
+      appAlert('Error al guardar', e.message || 'No se pudo guardar el candidato.');
     } finally {
       setGuardando(false);
     }

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Share, useWindowDimensions, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Share, useWindowDimensions, ActivityIndicator } from 'react-native';
 import { Wallet, Banknote, Smartphone, CreditCard, Share2, Ticket, FileSpreadsheet } from 'lucide-react-native';
 import { Evento, VentaEntrada } from '../../types/entradas';
 import { fonts } from '../../theme';
 import AnimatedButton from '../AnimatedButton';
 import { exportarVentasEventoAExcel, FormatoReporte } from '../../lib/entradasService';
 import { ModalDescargarReporte } from './ModalDescargarReporte';
+import { appAlert } from '../../lib/alert';
 
 interface CuadreCajaTabProps {
   evento: Evento;
@@ -82,7 +83,7 @@ export default function CuadreCajaTab({
 
   const handleAbrirModalReporte = () => {
     if (!misVentas || misVentas.length === 0) {
-      Alert.alert('Sin Ventas', 'No hay ventas de entradas registradas para exportar.');
+      appAlert('Sin Ventas', 'No hay ventas de entradas registradas para exportar.');
       return;
     }
     setModalReporteVisible(true);
@@ -95,7 +96,7 @@ export default function CuadreCajaTab({
       setModalReporteVisible(false);
     } catch (e: any) {
       console.error('Error al exportar ventas:', e);
-      Alert.alert('Error', e?.message || 'No se pudo exportar el reporte.');
+      appAlert('Error', e?.message || 'No se pudo exportar el reporte.');
     } finally {
       setExportando(false);
     }

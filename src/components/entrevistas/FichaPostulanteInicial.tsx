@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
-  Alert,
 } from 'react-native';
 import {
   UserCheck,
@@ -19,6 +18,7 @@ import {
   ShieldAlert,
 } from 'lucide-react-native';
 import { fonts } from '../../theme';
+import { appAlert } from '../../lib/alert';
 
 export interface DatosFichaPostulante {
   id?: string;
@@ -60,12 +60,12 @@ export default function FichaPostulanteInicial({
 
   const handleValidarYContinuar = () => {
     if (!nombre.trim()) {
-      Alert.alert('Campo Obligatorio', 'Por favor ingresa los nombres y apellidos completos del postulante.');
+      appAlert('Campo Obligatorio', 'Por favor ingresa los nombres y apellidos completos del postulante.');
       return;
     }
 
     if (!telefono.trim() || telefono.trim().length < 8) {
-      Alert.alert(
+      appAlert(
         'Teléfono Obligatorio',
         'Por favor ingresa un número de teléfono o WhatsApp válido para contactar al postulante.'
       );
@@ -73,17 +73,17 @@ export default function FichaPostulanteInicial({
     }
 
     if (!distrito.trim()) {
-      Alert.alert('Distrito Obligatorio', 'Por favor ingresa el distrito donde reside el postulante.');
+      appAlert('Distrito Obligatorio', 'Por favor ingresa el distrito donde reside el postulante.');
       return;
     }
 
     if (!edad.trim()) {
-      Alert.alert('Edad Obligatoria', 'Por favor ingresa la edad del postulante.');
+      appAlert('Edad Obligatoria', 'Por favor ingresa la edad del postulante.');
       return;
     }
 
     if (isNaN(numEdad) || numEdad < 17) {
-      Alert.alert(
+      appAlert(
         'Requisito de Edad',
         'La edad mínima para postular al voluntariado deportivo es de 17 años en adelante.'
       );

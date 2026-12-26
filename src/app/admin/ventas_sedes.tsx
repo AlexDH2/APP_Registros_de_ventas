@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,20 +6,17 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
-  useColorScheme,
-  useWindowDimensions
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { supabase } from '../../lib/supabase';
-import { colors, fonts } from '../../theme';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
+import { useAppTheme } from '../../context/ThemeContext';
+import { useRequireRole } from '../../lib/auth';
+import { downloadCsvFile } from '../../lib/csvExport';
 import {
   Download,
   Building2,
-  DollarSign,
   Droplets,
   Zap,
   TrendingUp,
@@ -28,6 +25,7 @@ import {
   XCircle,
   Clock
 } from 'lucide-react-native';
+import { appAlert } from '../../lib/alert';
 
 type Sede = {
   id: number;
@@ -49,8 +47,8 @@ type VentaItem = {
 };
 
 export default function VentasPorSedesScreen() {
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === 'dark' ? colors.dark : colors.light;
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN'], 'Acceso exclusivo para el Administrador.');
+  const { theme, isDark } = useAppTheme();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
@@ -63,8 +61,10 @@ export default function VentasPorSedesScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadSedesAndSales();
-    }, [selectedSedeId, selectedPeriod])
+      if (authorized) {
+        loadSedesAndSales();
+      }
+    }, [authorized, selectedSedeId, selectedPeriod])
   );
 
   const loadSedesAndSales = async () => {
@@ -117,7 +117,7 @@ export default function VentasPorSedesScreen() {
 
     } catch (e) {
       console.log('Error loading ventas por sedes:', e);
-      Alert.alert('Error', 'No se pudieron cargar las ventas');
+      appAlert('Error', 'No se pudieron cargar las ventas');
     } finally {
       setLoading(false);
     }
@@ -132,7 +132,7 @@ export default function VentasPorSedesScreen() {
 
   const handleExportExcel = async () => {
     if (ventas.length === 0) {
-      return Alert.alert('Aviso', 'No hay ventas registradas para exportar en el filtro actual.');
+      return appAlert('Aviso', 'No hay ventas registradas para exportar en el filtro actual.');
     }
 
     setExporting(true);
@@ -155,25 +155,26 @@ export default function VentasPorSedesScreen() {
         ? (sedes.find(s => s.id === selectedSedeId)?.nombre.replace(/\s+/g, '_') || 'Sede') 
         : 'Todas_Las_Sedes';
       const fileName = `Ventas_${sedeTag}_${Date.now()}.csv`;
-      const fileUri = `${FileSystem.documentDirectory}${fileName}`;
 
-      await FileSystem.writeAsStringAsync(fileUri, csv, { encoding: FileSystem.EncodingType.UTF8 });
-
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(fileUri, {
-          mimeType: 'text/csv',
-          dialogTitle: 'Descargar / Compartir Registro de Ventas (Excel)',
-          UTI: 'public.comma-separated-values-text'
-        });
-      } else {
-        Alert.alert('Aviso', `Archivo guardado en: ${fileUri}`);
-      }
+      await downloadCsvFile(
+        fileName,
+        csv,
+        'Descargar / Compartir Registro de Ventas (Excel)'
+      );
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'No se pudo generar el reporte en Excel.');
+      appAlert('Error', e.message || 'No se pudo generar el reporte en Excel.');
     } finally {
       setExporting(false);
     }
   };
+
+  if (authorized === null) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -313,18 +314,19 @@ export default function VentasPorSedesScreen() {
                 <View 
                   key={v.id} 
                   style={[
-                    styles.ventaCard, 
-                    isAnulada && styles.ventaCardAnulada,
-                    isSolicitada && styles.ventaCardSolicitada,
+                    styles.ventaCard,
+                    { backgroundColor: theme.card, borderColor: theme.border },
+                    isAnulada && [styles.ventaCardAnulada, { backgroundColor: isDark ? '#1e293b' : '#f8fafc' }],
+                    isSolicitada && [styles.ventaCardSolicitada, { backgroundColor: isDark ? '#42200633' : '#fffdf5' }],
                     isDesktop && { width: '48.9%', marginBottom: 0 }
                   ]}
                 >
                 <View style={styles.ventaCardHeader}>
                   <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={styles.ventaSede}>
+                    <Text style={[styles.ventaSede, { color: theme.text }]}>
                       {Array.isArray(v.sedes) ? (v.sedes[0]?.nombre || `Sede #${v.sede_id}`) : (v.sedes?.nombre || `Sede #${v.sede_id}`)}
                     </Text>
-                    <Text style={styles.ventaFecha}>
+                    <Text style={[styles.ventaFecha, { color: theme.textMuted }]}>
                       {fechaD.toLocaleDateString()} • {fechaD.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </Text>
                   </View>

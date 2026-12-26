@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -34,6 +33,7 @@ import CandidatosListaTab from '../components/entrevistas/CandidatosListaTab';
 import ModalAjustes from '../components/ModalAjustes';
 import { useAppTheme } from '../context/ThemeContext';
 import { fonts } from '../theme';
+import { appAlert } from '../lib/alert';
 
 type TabEntrevistas = 'FICHA' | 'PRESENTACION' | 'HORARIOS' | 'CANDIDATOS';
 
@@ -82,7 +82,7 @@ export default function EntrevistasScreen() {
     }
 
     if (!fichaCompletada) {
-      Alert.alert(
+      appAlert(
         'Ficha de Postulante Obligatoria',
         'Antes de exponer el Pitch o asignar horarios, es obligatorio llenar y validar la Ficha de Postulante con los datos mínimos del candidato.',
         [{ text: 'Entendido', onPress: () => setActiveTab('FICHA') }]
@@ -117,7 +117,7 @@ export default function EntrevistasScreen() {
       setCandidatos((prev) => prev.filter((c) => c.id !== id));
     } catch (e) {
       console.error('Error al eliminar candidato:', e);
-      Alert.alert('Error', 'No se pudo eliminar el postulante.');
+      appAlert('Error', 'No se pudo eliminar el postulante.');
     }
   };
 
@@ -129,7 +129,7 @@ export default function EntrevistasScreen() {
       setCandidatos([]);
     } catch (e) {
       console.error('Error al limpiar candidatos:', e);
-      Alert.alert('Error', 'No se pudieron limpiar los postulantes.');
+      appAlert('Error', 'No se pudieron limpiar los postulantes.');
     }
   };
 

@@ -1,5 +1,5 @@
 import { decode } from 'base64-arraybuffer';
-import { Platform, Alert } from 'react-native';
+import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as XLSX from 'xlsx';
@@ -15,6 +15,7 @@ import {
   DatosCrearPreRegistro,
   ResultadoPreRegistro,
 } from '../types/entradas';
+import { appAlert } from './alert';
 
 /**
  * Obtiene el evento activo directamente desde la base de datos Supabase.
@@ -944,7 +945,7 @@ export async function exportarVentasEventoAExcel(
   formato: FormatoReporte = 'sheets'
 ): Promise<boolean> {
   if (ventas.length === 0) {
-    Alert.alert('Sin Ventas', 'No hay ventas de entradas registradas para exportar en este evento.');
+    appAlert('Sin Ventas', 'No hay ventas de entradas registradas para exportar en este evento.');
     return false;
   }
 
@@ -977,7 +978,7 @@ export async function exportarVentasEventoAExcel(
       return true;
     } catch (e: any) {
       console.error('Error al descargar reporte en web:', e);
-      Alert.alert('Error', 'No se pudo iniciar la descarga en el navegador.');
+      appAlert('Error', 'No se pudo iniciar la descarga en el navegador.');
       return false;
     }
   } else {
@@ -1000,12 +1001,12 @@ export async function exportarVentasEventoAExcel(
         });
         return true;
       } else {
-        Alert.alert('Archivo Guardado', `Reporte guardado en: ${fileUri}`);
+        appAlert('Archivo Guardado', `Reporte guardado en: ${fileUri}`);
         return true;
       }
     } catch (err: any) {
       console.error('Error al compartir archivo:', err);
-      Alert.alert('Error', err?.message || 'No se pudo exportar el archivo.');
+      appAlert('Error', err?.message || 'No se pudo exportar el archivo.');
       return false;
     }
   }

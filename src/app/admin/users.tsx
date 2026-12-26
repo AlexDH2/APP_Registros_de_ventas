@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   TextInput,
   Modal,
   Switch,
@@ -16,7 +15,12 @@ import {
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../../lib/supabase';
+import {
+  supabase,
+  isModalidadSchemaSupported,
+  markModalidadSchemaSupported,
+  isMissingModalidadColumnError,
+} from '../../lib/supabase';
 import {
   UserPlus,
   UserCircle,
@@ -29,7 +33,11 @@ import {
   Check,
   Building2,
   Sparkles,
+  Eye,
+  EyeOff,
 } from 'lucide-react-native';
+import { appAlert } from '../../lib/alert';
+import { useRequireRole } from '../../lib/auth';
 
 export type ModalidadAsignacion = 'INMEDIATO' | 'VERANO';
 
@@ -46,9 +54,11 @@ interface SedeFormState {
 const LOCAL_MODALIDADES_KEY = '@usuarios_sedes_modalidades_cache';
 
 export default function ManageUsersScreen() {
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN'], 'Esta pantalla es exclusiva para el Creador.');
   const [usuarios, setUsuarios] = useState<any[]>([]);
   const [sedes, setSedes] = useState<SedeItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [revealedPasswords, setRevealedPasswords] = useState<Record<number, boolean>>({});
 
   // Filtros y Búsqueda
   const [busqueda, setBusqueda] = useState('');
@@ -68,17 +78,10 @@ export default function ManageUsersScreen() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    checkRole();
-    loadData();
-  }, []);
-
-  const checkRole = async () => {
-    const rol = await AsyncStorage.getItem('usuario_rol');
-    if (rol !== 'CREADOR' && rol !== 'ADMIN') {
-      Alert.alert('Acceso Denegado', 'Esta pantalla es exclusiva para el Creador.');
-      router.replace('/');
+    if (authorized) {
+      loadData();
     }
-  };
+  }, [authorized]);
 
   const getLocalModalidades = async (): Promise<Record<string, ModalidadAsignacion>> => {
     try {
@@ -116,21 +119,29 @@ export default function ManageUsersScreen() {
 
       // Intentar consultar usuarios con sedes y modalidad
       let rawUsers: any[] = [];
-      try {
-        const { data: uWithMod, error: errMod } = await supabase
-          .from('usuarios')
-          .select('*, usuario_sedes(sede_id, modalidad, sedes(id, nombre))')
-          .order('id');
+      let fetchedWithModalidad = false;
+      if (isModalidadSchemaSupported()) {
+        try {
+          const { data: uWithMod, error: errMod } = await supabase
+            .from('usuarios')
+            .select('*, usuario_sedes(sede_id, modalidad, sedes(id, nombre))')
+            .order('id');
 
-        if (!errMod && uWithMod) {
-          rawUsers = uWithMod;
+          if (errMod) {
+            if (isMissingModalidadColumnError(errMod)) {
+              markModalidadSchemaSupported(false);
+            }
+          } else if (uWithMod) {
+            fetchedWithModalidad = true;
+            rawUsers = uWithMod;
+          }
+        } catch (err) {
+          console.warn('Fallo consulta avanzada de usuario_sedes, usando fallback base:', err);
         }
-      } catch (err) {
-        console.warn('Fallo consulta avanzada de usuario_sedes, usando fallback base:', err);
       }
 
       // Si falló por falta de columnas en BD, consultar estructura base
-      if (rawUsers.length === 0) {
+      if (!fetchedWithModalidad) {
         const { data: uBase } = await supabase
           .from('usuarios')
           .select('*, usuario_sedes(sede_id, sedes(id, nombre))')
@@ -162,7 +173,7 @@ export default function ManageUsersScreen() {
       setUsuarios(processed);
     } catch (e) {
       console.error('Error cargando personal:', e);
-      Alert.alert('Error', 'No se pudieron cargar los datos de personal');
+      appAlert('Error', 'No se pudieron cargar los datos de personal');
     } finally {
       setLoading(false);
     }
@@ -268,23 +279,23 @@ export default function ManageUsersScreen() {
     const cleanPassword = formPassword.trim();
 
     if (!cleanName || !cleanUsername || !cleanPassword) {
-      return Alert.alert('Aviso', 'Completa todos los campos obligatorios del usuario.');
+      return appAlert('Aviso', 'Completa todos los campos obligatorios del usuario.');
     }
 
     setSaving(true);
     try {
       let userId = editingUser?.id;
 
-      const userPayload: any = {
+      const baseUserPayload: any = {
         nombre_completo: cleanName,
         username: cleanUsername,
         password: cleanPassword,
         rol: formRol,
       };
-
-      if (formRol === 'AUXILIAR') {
-        userPayload.modalidad_asignacion = formModalidadGeneral;
-      }
+      const includeModGeneral = formRol === 'AUXILIAR' && isModalidadSchemaSupported();
+      const userPayload: any = includeModGeneral
+        ? { ...baseUserPayload, modalidad_asignacion: formModalidadGeneral }
+        : baseUserPayload;
 
       if (editingUser) {
         // Actualizar datos de usuario
@@ -294,13 +305,16 @@ export default function ManageUsersScreen() {
           .eq('id', userId);
 
         if (error) {
-          // Si falló por la columna modalidad_asignacion, reintentar sin ella
-          const { modalidad_asignacion, ...fallbackPayload } = userPayload;
-          const { error: errFallback } = await supabase
-            .from('usuarios')
-            .update(fallbackPayload)
-            .eq('id', userId);
-          if (errFallback) throw errFallback;
+          if (includeModGeneral && isMissingModalidadColumnError(error)) {
+            markModalidadSchemaSupported(false);
+            const { error: errFallback } = await supabase
+              .from('usuarios')
+              .update(baseUserPayload)
+              .eq('id', userId);
+            if (errFallback) throw errFallback;
+          } else {
+            throw error;
+          }
         }
       } else {
         // Crear nuevo usuario
@@ -311,14 +325,18 @@ export default function ManageUsersScreen() {
           .single();
 
         if (error) {
-          const { modalidad_asignacion, ...fallbackPayload } = userPayload;
-          const { data: dataFallback, error: errFallback } = await supabase
-            .from('usuarios')
-            .insert([fallbackPayload])
-            .select()
-            .single();
-          if (errFallback) throw errFallback;
-          userId = dataFallback.id;
+          if (includeModGeneral && isMissingModalidadColumnError(error)) {
+            markModalidadSchemaSupported(false);
+            const { data: dataFallback, error: errFallback } = await supabase
+              .from('usuarios')
+              .insert([baseUserPayload])
+              .select()
+              .single();
+            if (errFallback) throw errFallback;
+            userId = dataFallback.id;
+          } else {
+            throw error;
+          }
         } else {
           userId = data.id;
         }
@@ -338,18 +356,27 @@ export default function ManageUsersScreen() {
           }));
 
         if (selectedList.length > 0) {
-          // Intentar insertar con columna modalidad
-          const { error: sedesError } = await supabase
-            .from('usuario_sedes')
-            .insert(selectedList);
+          const baseList = selectedList.map(({ usuario_id, sede_id }) => ({
+            usuario_id,
+            sede_id,
+          }));
+          if (isModalidadSchemaSupported()) {
+            const { error: sedesError } = await supabase
+              .from('usuario_sedes')
+              .insert(selectedList);
 
-          if (sedesError) {
-            console.warn('Fallback en usuario_sedes sin columna modalidad:', sedesError.message);
-            // Fallback sin columna modalidad si aún no se corrió el SQL
-            const baseList = selectedList.map(({ usuario_id, sede_id }) => ({
-              usuario_id,
-              sede_id,
-            }));
+            if (sedesError) {
+              if (isMissingModalidadColumnError(sedesError)) {
+                markModalidadSchemaSupported(false);
+                const { error: errBase } = await supabase
+                  .from('usuario_sedes')
+                  .insert(baseList);
+                if (errBase) throw errBase;
+              } else {
+                throw sedesError;
+              }
+            }
+          } else {
             const { error: errBase } = await supabase
               .from('usuario_sedes')
               .insert(baseList);
@@ -361,7 +388,7 @@ export default function ManageUsersScreen() {
         }
       }
 
-      Alert.alert(
+      appAlert(
         '¡Éxito!',
         editingUser
           ? `Cuenta de "${cleanName}" actualizada correctamente.`
@@ -371,7 +398,7 @@ export default function ManageUsersScreen() {
       loadData();
     } catch (e: any) {
       console.error('Error guardando usuario:', e);
-      Alert.alert('Error', e.message || 'No se pudo guardar la cuenta.');
+      appAlert('Error', e.message || 'No se pudo guardar la cuenta.');
     } finally {
       setSaving(false);
     }
@@ -416,6 +443,15 @@ export default function ManageUsersScreen() {
       staff: usuarios.filter((u) => u.rol !== 'AUXILIAR' && u.rol !== 'VENDEDOR').length,
     };
   }, [usuarios]);
+
+  if (authorized === null) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color="#2563eb" />
+      </View>
+    );
+  }
+  if (!authorized) return null;
 
   if (loading) {
     return (
@@ -551,10 +587,27 @@ export default function ManageUsersScreen() {
                       </View>
                     </View>
 
-                    <Text style={styles.userUsername}>
-                      Usuario: <Text style={{ fontWeight: 'bold' }}>@{u.username}</Text> • Clave:{' '}
-                      <Text style={{ fontWeight: 'bold', color: '#0f172a' }}>{u.password}</Text>
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <Text style={styles.userUsername}>
+                        Usuario: <Text style={{ fontWeight: 'bold' }}>@{u.username}</Text> • Clave:{' '}
+                        <Text style={{ fontWeight: 'bold', color: '#0f172a' }}>
+                          {revealedPasswords[u.id] ? u.password : '••••••'}
+                        </Text>
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setRevealedPasswords((prev) => ({ ...prev, [u.id]: !prev[u.id] }))
+                        }
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        style={{ padding: 2 }}
+                      >
+                        {revealedPasswords[u.id] ? (
+                          <EyeOff size={14} color="#64748b" />
+                        ) : (
+                          <Eye size={14} color="#64748b" />
+                        )}
+                      </TouchableOpacity>
+                    </View>
 
                     {/* Resumen de Sedes y Modalidad */}
                     {isAuxiliar ? (
@@ -834,34 +887,36 @@ export default function ManageUsersScreen() {
                             isSelected && (isVerano ? styles.sedeRowActiveVerano : styles.sedeRowActiveInmediato),
                           ]}
                         >
-                          <TouchableOpacity
-                            style={styles.sedeToggleArea}
-                            onPress={() => toggleSedeSelection(sede.id)}
-                            activeOpacity={0.7}
-                          >
-                            <Building2
-                              size={18}
-                              color={isSelected ? (isVerano ? '#d97706' : '#2563eb') : '#94a3b8'}
-                              style={{ marginRight: 10 }}
-                            />
-                            <View style={{ flex: 1 }}>
-                              <Text style={[styles.switchLabel, isSelected && { fontWeight: '700' }]}>
-                                {sede.nombre}
-                              </Text>
-                              <Text style={styles.sedeStateHint}>
-                                {isSelected
-                                  ? isVerano
-                                    ? '☀️ Asignado para Verano'
-                                    : '⚡ Asignado Inmediato'
-                                  : 'No asignada'}
-                              </Text>
-                            </View>
+                          <View style={styles.sedeToggleArea}>
+                            <TouchableOpacity
+                              style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
+                              onPress={() => toggleSedeSelection(sede.id)}
+                              activeOpacity={0.7}
+                            >
+                              <Building2
+                                size={18}
+                                color={isSelected ? (isVerano ? '#d97706' : '#2563eb') : '#94a3b8'}
+                                style={{ marginRight: 10 }}
+                              />
+                              <View style={{ flex: 1 }}>
+                                <Text style={[styles.switchLabel, isSelected && { fontWeight: '700' }]}>
+                                  {sede.nombre}
+                                </Text>
+                                <Text style={styles.sedeStateHint}>
+                                  {isSelected
+                                    ? isVerano
+                                      ? '☀️ Asignado para Verano'
+                                      : '⚡ Asignado Inmediato'
+                                    : 'No asignada'}
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
                             <Switch
                               value={isSelected}
                               onValueChange={() => toggleSedeSelection(sede.id)}
                               trackColor={{ false: '#e2e8f0', true: isVerano ? '#f59e0b' : '#2563eb' }}
                             />
-                          </TouchableOpacity>
+                          </View>
 
                           {/* Selector de Modalidad Específica para esta Sede */}
                           {isSelected && (

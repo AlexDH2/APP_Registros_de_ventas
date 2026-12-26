@@ -1,17 +1,18 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, useColorScheme } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { Building2, Inbox, TrendingUp, Truck, LogOut, PackageCheck, AlertCircle, RefreshCw, Boxes } from 'lucide-react-native';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
 import AnimatedButton from '../components/AnimatedButton';
-import { confirmAndLogout } from '../lib/auth';
+import { confirmAndLogout, useRequireRole } from '../lib/auth';
 
 export default function LogisticaDashboardScreen() {
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === 'dark' ? colors.dark : colors.light;
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN', 'LOGISTICA'], 'Esta pantalla es exclusiva para el Gestor de Logística.');
+  const { theme, isDark } = useAppTheme();
 
   const [nombre, setNombre] = useState('');
   const [loading, setLoading] = useState(true);
@@ -24,18 +25,14 @@ export default function LogisticaDashboardScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadData();
-    }, [])
+      if (authorized) {
+        loadData();
+      }
+    }, [authorized])
   );
 
   const loadData = async () => {
     try {
-      const savedRol = await AsyncStorage.getItem('usuario_rol');
-      if (savedRol !== 'LOGISTICA' && savedRol !== 'CREADOR' && savedRol !== 'ADMIN') {
-        Alert.alert('Acceso Denegado', 'Esta pantalla es exclusiva para el Gestor de Logística.');
-        router.replace('/');
-        return;
-      }
       const savedNombre = await AsyncStorage.getItem('usuario_nombre');
       if (savedNombre) setNombre(savedNombre);
 
@@ -58,7 +55,7 @@ export default function LogisticaDashboardScreen() {
         .from('almacen_central')
         .select('agua_stock, gatorade_stock')
         .eq('id', 1)
-        .single();
+        .maybeSingle();
       if (central) {
         const fardosCalc = Math.floor((central.agua_stock || 0) / 20);
         const cajasCalc = Math.floor((central.gatorade_stock || 0) / 12);
@@ -81,13 +78,14 @@ export default function LogisticaDashboardScreen() {
     confirmAndLogout('¿Seguro que deseas salir del Panel de Logística?');
   };
 
-  if (loading) {
+  if (authorized === null || (authorized && loading)) {
     return (
       <View style={[styles.center, { backgroundColor: theme.background }]}>
         <ActivityIndicator size="large" color="#059669" />
       </View>
     );
   }
+  if (!authorized) return null;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -100,8 +98,8 @@ export default function LogisticaDashboardScreen() {
               <Text style={[styles.greeting, { color: theme.text }]}>Centro Logístico</Text>
               <Text style={[styles.subtitle, { color: theme.textMuted }]}>Gestor: {nombre || 'Logística'}</Text>
             </View>
-            <TouchableOpacity style={styles.refreshBtn} onPress={handleRefresh} disabled={refreshing}>
-              <RefreshCw color="#059669" size={20} />
+            <TouchableOpacity style={[styles.refreshBtn, isDark && { backgroundColor: '#064e3b' }]} onPress={handleRefresh} disabled={refreshing}>
+              <RefreshCw color={isDark ? '#34d399' : '#059669'} size={20} />
             </TouchableOpacity>
           </View>
 
@@ -129,8 +127,8 @@ export default function LogisticaDashboardScreen() {
         {/* Tarjeta de Stock Almacén Central */}
         <View style={[styles.kpiCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <View style={styles.kpiHeader}>
-            <View style={[styles.kpiIconBox, { backgroundColor: '#ecfdf5' }]}>
-              <Building2 color="#059669" size={24} />
+            <View style={[styles.kpiIconBox, { backgroundColor: isDark ? '#064e3b' : '#ecfdf5' }]}>
+              <Building2 color={isDark ? '#34d399' : '#059669'} size={24} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.kpiTitle, { color: theme.text }]}>Stock en Almacén Matriz</Text>
@@ -221,8 +219,8 @@ export default function LogisticaDashboardScreen() {
           style={[styles.rowActionCard, { backgroundColor: theme.card, borderColor: theme.border }]}
           onPress={() => router.push('/admin/logistics_history' as any)}
         >
-          <View style={[styles.rowIconBox, { backgroundColor: '#ecfdf5' }]}>
-            <PackageCheck color="#059669" size={24} />
+          <View style={[styles.rowIconBox, { backgroundColor: isDark ? '#064e3b' : '#ecfdf5' }]}>
+            <PackageCheck color={isDark ? '#34d399' : '#059669'} size={24} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.rowTitle, { color: theme.text }]}>Historial de Entregas</Text>

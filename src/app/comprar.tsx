@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
   Image,
   Platform,
 } from 'react-native';
@@ -29,6 +28,8 @@ import {
 import { Evento, AsistenteTicket, ResultadoPreRegistro } from '../types/entradas';
 import { fetchEventoActivo, crearPreRegistro } from '../lib/entradasService';
 import { fonts } from '../theme';
+import { appAlert } from '../lib/alert';
+import LocalQrCode from '../components/LocalQrCode';
 
 export default function ComprarEntradasScreen() {
   const [evento, setEvento] = useState<Evento | null>(null);
@@ -68,7 +69,7 @@ export default function ComprarEntradasScreen() {
 
   const handleIncrement = () => {
     if (cantidad >= 20) {
-      Alert.alert('Límite', 'Máximo 20 entradas por pre-registro.');
+      appAlert('Límite', 'Máximo 20 entradas por pre-registro.');
       return;
     }
     const next = cantidad + 1;
@@ -103,7 +104,7 @@ export default function ComprarEntradasScreen() {
 
   const handleAutofillTitularAsistente1 = () => {
     if (!nombreTitular.trim() && !dniTitular.trim()) {
-      Alert.alert('Atención', 'Ingresa primero tus datos (Nombre y DNI) en el paso 1.');
+      appAlert('Atención', 'Ingresa primero tus datos (Nombre y DNI) en el paso 1.');
       return;
     }
     handleUpdateAsistente(0, 'nombre', nombreTitular.trim());
@@ -112,7 +113,7 @@ export default function ComprarEntradasScreen() {
 
   const handleCopiarTitularATodos = () => {
     if (!nombreTitular.trim()) {
-      Alert.alert('Atención', 'Ingresa primero tus datos en el paso 1.');
+      appAlert('Atención', 'Ingresa primero tus datos en el paso 1.');
       return;
     }
     setAsistentes((prev) => {
@@ -138,7 +139,7 @@ export default function ComprarEntradasScreen() {
       setCodigoCopiado(true);
       setTimeout(() => setCodigoCopiado(false), 2500);
     } else {
-      Alert.alert('Código de Ingreso', paseGenerado.codigo);
+      appAlert('Código de Ingreso', paseGenerado.codigo);
     }
   };
 
@@ -147,9 +148,9 @@ export default function ComprarEntradasScreen() {
     if (!numero) return;
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(numero.replace(/\s+/g, ''));
-      Alert.alert('Copiado', `Número de Yape (${numero}) copiado.`);
+      appAlert('Copiado', `Número de Yape (${numero}) copiado.`);
     } else {
-      Alert.alert('Número Yape', numero);
+      appAlert('Número Yape', numero);
     }
   };
 
@@ -276,22 +277,22 @@ export default function ComprarEntradasScreen() {
     if (enviando) return;
 
     if (!evento) {
-      Alert.alert('Error', 'No hay un evento activo disponible para registrarse.');
+      appAlert('Error', 'No hay un evento activo disponible para registrarse.');
       return;
     }
 
     if (!nombreTitular.trim()) {
-      Alert.alert('Campo requerido', 'Por favor ingresa tu Nombre Completo.');
+      appAlert('Campo requerido', 'Por favor ingresa tu Nombre Completo.');
       return;
     }
 
     if (!dniTitular.trim()) {
-      Alert.alert('Campo requerido', 'Por favor ingresa tu DNI.');
+      appAlert('Campo requerido', 'Por favor ingresa tu DNI.');
       return;
     }
 
     if (dniTitular.trim().length < 8) {
-      Alert.alert('DNI Inválido', 'El DNI debe tener al menos 8 dígitos.');
+      appAlert('DNI Inválido', 'El DNI debe tener al menos 8 dígitos.');
       return;
     }
 
@@ -331,7 +332,7 @@ export default function ComprarEntradasScreen() {
       setPaseGenerado(resultado);
     } catch (err: any) {
       console.error('Error al generar pre-registro:', err);
-      Alert.alert('Error', err?.message || 'No se pudo completar el pre-registro. Inténtalo nuevamente.');
+      appAlert('Error', err?.message || 'No se pudo completar el pre-registro. Inténtalo nuevamente.');
     } finally {
       setEnviando(false);
     }
@@ -358,10 +359,6 @@ export default function ComprarEntradasScreen() {
   // PANTALLA DE ÉXITO: PASE DIGITAL CON ID Y QR GENERADO
   // ============================================================================
   if (paseGenerado) {
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=10&data=${encodeURIComponent(
-      paseGenerado.codigo
-    )}`;
-
     return (
       <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -408,7 +405,9 @@ export default function ComprarEntradasScreen() {
 
             {/* Código QR Visual */}
             <View style={styles.qrContainer}>
-              <Image source={{ uri: qrUrl }} style={styles.qrImage} resizeMode="contain" />
+              <View style={{ backgroundColor: '#ffffff', padding: 12, borderRadius: 14 }}>
+                <LocalQrCode value={paseGenerado.codigo} size={220} />
+              </View>
               <Text style={styles.qrHint}>
                 El personal puede escanear este QR o ingresar tu ID
               </Text>

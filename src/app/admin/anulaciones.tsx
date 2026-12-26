@@ -1,17 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import { CheckCircle, XCircle, AlertTriangle } from 'lucide-react-native';
+import { appAlert } from '../../lib/alert';
+import { useRequireRole } from '../../lib/auth';
+import { useAppTheme } from '../../context/ThemeContext';
+import { fonts } from '../../theme';
 
 export default function AdminAnulacionesScreen() {
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN'], 'Esta pantalla es exclusiva para el Administrador.');
+  const { theme, isDark } = useAppTheme();
   const [solicitudes, setSolicitudes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState<number | null>(null);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    if (authorized) {
+      loadData();
+    }
+  }, [authorized]);
 
   const loadData = async () => {
     setLoading(true);
@@ -27,8 +35,8 @@ export default function AdminAnulacionesScreen() {
 
       if (error) throw error;
       setSolicitudes(data || []);
-    } catch (e) {
-      Alert.alert('Error', 'No se pudieron cargar las solicitudes');
+    } catch {
+      appAlert('Error', 'No se pudieron cargar las solicitudes');
     } finally {
       setLoading(false);
     }
@@ -72,46 +80,60 @@ export default function AdminAnulacionesScreen() {
       }
 
       // 3. Actualizar estado de la solicitud
-      await supabase.from('anulaciones').update({ estado: accion }).eq('id', solicitud.id);
-      
+      const { error: updErr } = await supabase.from('anulaciones').update({ estado: accion }).eq('id', solicitud.id);
+      if (updErr) throw updErr;
+
+      // Actualizar estado local inmediatamente para evitar sensación de botón congelado
+      setSolicitudes((prev) =>
+        prev.map((s) => (s.id === solicitud.id ? { ...s, estado: accion } : s))
+      );
+
       const mensaje = accion === 'APROBADA'
         ? `✅ Solicitud APROBADA.\n\nLa venta pasó a estado ANULADA (no suma a ganancias) y se reintegraron las bebidas al inventario de la sede.`
         : `Solicitud RECHAZADA.\n\nLa venta se mantiene activa en estado COMPLETADA.`;
 
-      Alert.alert('Auditoría de Ventas', mensaje);
-      loadData();
+      appAlert('Auditoría de Ventas', mensaje);
+      await loadData();
     } catch {
-      Alert.alert('Error', 'Ocurrió un problema procesando la solicitud');
+      appAlert('Error', 'Ocurrió un problema procesando la solicitud');
     } finally {
       setProcessing(null);
     }
   };
 
+  if (authorized === null) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </View>
+    );
+  }
+
   const renderItem = ({ item }: { item: any }) => (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
       <View style={styles.cardHeader}>
-        <Text style={styles.vendedorText}>{item.usuarios.nombre_completo}</Text>
+        <Text style={[styles.vendedorText, { color: theme.text }]}>{item.usuarios?.nombre_completo || 'Vendedor'}</Text>
         <View style={[styles.badge, item.estado === 'PENDIENTE' ? styles.badgePendiente : (item.estado === 'APROBADA' ? styles.badgeAprobada : styles.badgeRechazada)]}>
           <Text style={styles.badgeText}>{item.estado}</Text>
         </View>
       </View>
       
-      <Text style={styles.motivoLabel}>Motivo del vendedor:</Text>
-      <Text style={styles.motivoText}>"{item.motivo}"</Text>
+      <Text style={[styles.motivoLabel, { color: theme.textMuted }]}>Motivo del vendedor:</Text>
+      <Text style={[styles.motivoText, { color: theme.text }]}>"{item.motivo}"</Text>
 
-      <View style={styles.ventaBox}>
-        <Text style={styles.ventaTitle}>Venta a anular:</Text>
-        <Text style={styles.ventaDesc}>{item.ventas.descripcion}</Text>
-        <Text style={styles.ventaTotal}>S/ {item.ventas.monto.toFixed(2)}</Text>
+      <View style={[styles.ventaBox, { backgroundColor: isDark ? '#0f172a' : '#f8fafc', borderColor: theme.border }]}>
+        <Text style={[styles.ventaTitle, { color: theme.textMuted }]}>Venta a anular:</Text>
+        <Text style={[styles.ventaDesc, { color: theme.text }]}>{item.ventas?.descripcion}</Text>
+        <Text style={styles.ventaTotal}>S/ {Number(item.ventas?.monto || 0).toFixed(2)}</Text>
       </View>
 
       {item.estado === 'PENDIENTE' && (
         <View style={styles.actions}>
-          <TouchableOpacity style={[styles.btn, styles.btnReject]} onPress={() => procesarSolicitud(item, 'RECHAZADA')} disabled={processing === item.id}>
+          <TouchableOpacity style={[styles.btn, styles.btnReject, processing === item.id && { opacity: 0.7 }]} onPress={() => procesarSolicitud(item, 'RECHAZADA')} disabled={processing === item.id}>
             {processing === item.id ? <ActivityIndicator color="#ef4444" /> : <XCircle color="#ef4444" size={20} />}
             <Text style={styles.btnRejectText}>Rechazar</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.btn, styles.btnApprove]} onPress={() => procesarSolicitud(item, 'APROBADA')} disabled={processing === item.id}>
+          <TouchableOpacity style={[styles.btn, styles.btnApprove, processing === item.id && { opacity: 0.7 }]} onPress={() => procesarSolicitud(item, 'APROBADA')} disabled={processing === item.id}>
             {processing === item.id ? <ActivityIndicator color="white" /> : <CheckCircle color="white" size={20} />}
             <Text style={styles.btnApproveText}>Aprobar y Devolver</Text>
           </TouchableOpacity>
@@ -121,13 +143,13 @@ export default function AdminAnulacionesScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Auditoría de Ventas</Text>
-        <Text style={styles.subtitle}>Solicitudes de anulación</Text>
+        <Text style={[styles.title, { color: theme.text }]}>Auditoría de Ventas</Text>
+        <Text style={[styles.subtitle, { color: theme.textMuted }]}>Solicitudes de anulación</Text>
       </View>
 
-      {loading ? <ActivityIndicator size="large" color="#0f172a" style={{ marginTop: 50 }} /> : (
+      {loading ? <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 50 }} /> : (
         <FlatList
           data={solicitudes}
           keyExtractor={item => item.id.toString()}
@@ -135,8 +157,8 @@ export default function AdminAnulacionesScreen() {
           renderItem={renderItem}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <AlertTriangle color="#cbd5e1" size={50} />
-              <Text style={styles.emptyText}>No hay solicitudes de anulación.</Text>
+              <AlertTriangle color={theme.textMuted} size={50} />
+              <Text style={[styles.emptyText, { color: theme.textMuted }]}>No hay solicitudes de anulación.</Text>
             </View>
           }
         />
@@ -146,31 +168,31 @@ export default function AdminAnulacionesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fafc' },
-  header: { padding: 20 },
-  title: { fontSize: 28, fontWeight: '900', color: '#0f172a' },
-  subtitle: { fontSize: 16, color: '#64748b' },
-  list: { padding: 20 },
-  card: { backgroundColor: 'white', padding: 20, borderRadius: 16, marginBottom: 15, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 2 },
+  container: { flex: 1 },
+  header: { padding: 20, maxWidth: 800, width: '100%', alignSelf: 'center' },
+  title: { fontSize: 26, fontFamily: fonts.extraBold },
+  subtitle: { fontSize: 15, fontFamily: fonts.regular },
+  list: { padding: 20, maxWidth: 800, width: '100%', alignSelf: 'center' },
+  card: { padding: 20, borderRadius: 16, marginBottom: 15, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 2 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-  vendedorText: { fontSize: 16, fontWeight: 'bold', color: '#0f172a' },
+  vendedorText: { fontSize: 16, fontFamily: fonts.bold },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
   badgePendiente: { backgroundColor: '#fef3c7' },
   badgeAprobada: { backgroundColor: '#dcfce7' },
   badgeRechazada: { backgroundColor: '#fee2e2' },
-  badgeText: { fontSize: 12, fontWeight: 'bold', color: '#475569' },
-  motivoLabel: { fontSize: 12, color: '#64748b', fontWeight: 'bold', textTransform: 'uppercase' },
-  motivoText: { fontSize: 15, color: '#334155', fontStyle: 'italic', marginBottom: 15, marginTop: 5 },
-  ventaBox: { backgroundColor: '#f8fafc', padding: 15, borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 15 },
-  ventaTitle: { fontSize: 12, color: '#64748b', fontWeight: 'bold', marginBottom: 5 },
-  ventaDesc: { fontSize: 14, color: '#334155', marginBottom: 5 },
-  ventaTotal: { fontSize: 18, fontWeight: 'bold', color: '#ef4444' },
+  badgeText: { fontSize: 12, fontFamily: fonts.bold, color: '#475569' },
+  motivoLabel: { fontSize: 12, fontFamily: fonts.bold, textTransform: 'uppercase' },
+  motivoText: { fontSize: 15, fontFamily: fonts.regular, fontStyle: 'italic', marginBottom: 15, marginTop: 5 },
+  ventaBox: { padding: 15, borderRadius: 12, borderWidth: 1, marginBottom: 15 },
+  ventaTitle: { fontSize: 12, fontFamily: fonts.bold, marginBottom: 5 },
+  ventaDesc: { fontSize: 14, fontFamily: fonts.regular, marginBottom: 5 },
+  ventaTotal: { fontSize: 18, fontFamily: fonts.bold, color: '#ef4444' },
   actions: { flexDirection: 'row', gap: 10 },
   btn: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 12, borderRadius: 12, gap: 5 },
   btnReject: { backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca' },
-  btnRejectText: { color: '#ef4444', fontWeight: 'bold' },
+  btnRejectText: { color: '#ef4444', fontFamily: fonts.bold },
   btnApprove: { backgroundColor: '#10b981' },
-  btnApproveText: { color: 'white', fontWeight: 'bold' },
+  btnApproveText: { color: 'white', fontFamily: fonts.bold },
   empty: { alignItems: 'center', marginTop: 50 },
-  emptyText: { color: '#94a3b8', marginTop: 10, fontSize: 16 }
+  emptyText: { marginTop: 10, fontSize: 16, fontFamily: fonts.regular }
 });

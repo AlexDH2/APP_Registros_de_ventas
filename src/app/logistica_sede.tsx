@@ -6,16 +6,15 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Alert,
   ActivityIndicator,
-  useColorScheme,
-  Linking
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
 import AnimatedButton from '../components/AnimatedButton';
 import {
   Send,
@@ -35,12 +34,12 @@ import {
   Flame,
   Sparkles
 } from 'lucide-react-native';
+import { appAlert } from '../lib/alert';
 
 type TabType = 'PEDIR' | 'CONFIRMAR' | 'MERMA' | 'TRASPASO';
 
 export default function LogisticaSedeScreen() {
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === 'dark' ? colors.dark : colors.light;
+  const { theme, isDark } = useAppTheme();
 
   const [activeTab, setActiveTab] = useState<TabType>('PEDIR');
   const [loading, setLoading] = useState(false);
@@ -132,9 +131,9 @@ export default function LogisticaSedeScreen() {
   // 1. Enviar Pedido
   const handleEnviarPedido = async () => {
     if (isActionRunningRef.current || loading) return;
-    if (!sedeId) return Alert.alert('Error', 'Sede no identificada');
+    if (!sedeId) return appAlert('Error', 'Sede no identificada');
     if (aguaPedir === 0 && gatoradePedir === 0) {
-      return Alert.alert('Aviso', 'Indica al menos una cantidad de Agua o Gatorade');
+      return appAlert('Aviso', 'Indica al menos una cantidad de Agua o Gatorade');
     }
 
     isActionRunningRef.current = true;
@@ -152,13 +151,13 @@ export default function LogisticaSedeScreen() {
 
       if (error) throw error;
 
-      Alert.alert('¡Pedido Enviado!', 'El área de logística fue notificada de tu requerimiento.');
+      appAlert('¡Pedido Enviado!', 'El área de logística fue notificada de tu requerimiento.');
       setAguaPedir(0);
       setGatoradePedir(0);
       setNotasPedido('');
       await fetchMisPedidos(sedeId);
     } catch (err: any) {
-      Alert.alert('Error', 'No se pudo registrar el pedido: ' + err.message);
+      appAlert('Error', 'No se pudo registrar el pedido: ' + err.message);
     } finally {
       setLoading(false);
       isActionRunningRef.current = false;
@@ -169,7 +168,7 @@ export default function LogisticaSedeScreen() {
   const handleConfirmarEntrega = async (entrega: any) => {
     if (!sedeId || isActionRunningRef.current || loading) return;
 
-    Alert.alert(
+    appAlert(
       'Confirmar Recepción',
       `¿Confirmas que recibiste físicamente ${entrega.agua_entregada} Aguas y ${entrega.gatorade_entregada} Gatorades?`,
       [
@@ -197,7 +196,7 @@ export default function LogisticaSedeScreen() {
 
               // Si no actualizó filas, ya fue procesada previamente por otro toque o proceso
               if (!entregaConfirmada || entregaConfirmada.length === 0) {
-                Alert.alert('Aviso', 'Esta entrega ya fue confirmada y sumada al stock anteriormente.');
+                appAlert('Aviso', 'Esta entrega ya fue confirmada y sumada al stock anteriormente.');
                 await Promise.all([fetchEntregasPendientes(sedeId), fetchMisPedidos(sedeId)]);
                 return;
               }
@@ -245,10 +244,10 @@ export default function LogisticaSedeScreen() {
                 }
               }
 
-              Alert.alert('¡Stock Actualizado!', 'Las bebidas han sido agregadas a tu inventario y el pedido ha quedado confirmado como COMPLETADO.');
+              appAlert('¡Stock Actualizado!', 'Las bebidas han sido agregadas a tu inventario y el pedido ha quedado confirmado como COMPLETADO.');
               await Promise.all([fetchEntregasPendientes(sedeId), fetchMisPedidos(sedeId)]);
             } catch (err: any) {
-              Alert.alert('Error', 'No se pudo confirmar: ' + err.message);
+              appAlert('Error', 'No se pudo confirmar: ' + err.message);
             } finally {
               setLoading(false);
               isActionRunningRef.current = false;
@@ -264,10 +263,10 @@ export default function LogisticaSedeScreen() {
     if (isActionRunningRef.current || loading) return;
     if (!sedeId) return;
     if (aguaMerma === 0 && gatoradeMerma === 0) {
-      return Alert.alert('Aviso', 'Indica cuántas botellas se mermaron/rompieron');
+      return appAlert('Aviso', 'Indica cuántas botellas se mermaron/rompieron');
     }
     if (!motivoMerma.trim()) {
-      return Alert.alert('Aviso', 'Debes ingresar un motivo o explicación');
+      return appAlert('Aviso', 'Debes ingresar un motivo o explicación');
     }
 
     isActionRunningRef.current = true;
@@ -296,12 +295,12 @@ export default function LogisticaSedeScreen() {
         }).eq('id', inv.id);
       }
 
-      Alert.alert('Merma Registrada', 'El stock de la sede ha sido descontado justificadamente.');
+      appAlert('Merma Registrada', 'El stock de la sede ha sido descontado justificadamente.');
       setAguaMerma(0);
       setGatoradeMerma(0);
       setMotivoMerma('');
     } catch (err: any) {
-      Alert.alert('Error', 'No se pudo registrar la merma: ' + err.message);
+      appAlert('Error', 'No se pudo registrar la merma: ' + err.message);
     } finally {
       setLoading(false);
       isActionRunningRef.current = false;
@@ -312,9 +311,9 @@ export default function LogisticaSedeScreen() {
   const handleTransferir = async () => {
     if (isActionRunningRef.current || loading) return;
     if (!sedeId) return;
-    if (!sedeDestinoId) return Alert.alert('Aviso', 'Selecciona la sede destino');
+    if (!sedeDestinoId) return appAlert('Aviso', 'Selecciona la sede destino');
     if (aguaTraspaso === 0 && gatoradeTraspaso === 0) {
-      return Alert.alert('Aviso', 'Indica las cantidades a transferir');
+      return appAlert('Aviso', 'Indica las cantidades a transferir');
     }
 
     isActionRunningRef.current = true;
@@ -329,7 +328,7 @@ export default function LogisticaSedeScreen() {
       if (!invOrigen || invOrigen.agua_cantidad < aguaTraspaso || invOrigen.gatorade_cantidad < gatoradeTraspaso) {
         setLoading(false);
         isActionRunningRef.current = false;
-        return Alert.alert('Stock Insuficiente', 'No tienes suficiente stock en esta sede para transferir esa cantidad.');
+        return appAlert('Stock Insuficiente', 'No tienes suficiente stock en esta sede para transferir esa cantidad.');
       }
 
       const { error: transErr } = await supabase.from('transferencias_sedes').insert([{
@@ -367,13 +366,13 @@ export default function LogisticaSedeScreen() {
         }]);
       }
 
-      Alert.alert('¡Transferencia Exitosa!', 'Las bebidas han sido trasladadas a la otra sede.');
+      appAlert('¡Transferencia Exitosa!', 'Las bebidas han sido trasladadas a la otra sede.');
       setAguaTraspaso(0);
       setGatoradeTraspaso(0);
       setMotivoTraspaso('');
       setSedeDestinoId(null);
     } catch (err: any) {
-      Alert.alert('Error', 'No se pudo realizar el traspaso: ' + err.message);
+      appAlert('Error', 'No se pudo realizar el traspaso: ' + err.message);
     } finally {
       setLoading(false);
       isActionRunningRef.current = false;
@@ -396,7 +395,7 @@ export default function LogisticaSedeScreen() {
       elevation: 2
     },
     productTile: {
-      backgroundColor: colorScheme === 'dark' ? '#1e293b' : '#f8fafc',
+      backgroundColor: isDark ? '#1e293b' : '#f8fafc',
       borderRadius: 20,
       padding: 16,
       borderWidth: 1,
@@ -624,7 +623,7 @@ export default function LogisticaSedeScreen() {
               {/* Comentarios */}
               <Text style={[styles.sectionLabel, { color: theme.text }]}>Comentario / Motivo (Opcional)</Text>
               <TextInput
-                style={[styles.inputBox, { borderColor: theme.border, color: theme.text, backgroundColor: colorScheme === 'dark' ? '#1e293b' : '#f8fafc' }]}
+                style={[styles.inputBox, { borderColor: theme.border, color: theme.text, backgroundColor: isDark ? '#1e293b' : '#f8fafc' }]}
                 placeholder="Ej. Torneo el sábado, se necesitarán bebidas frías"
                 placeholderTextColor={theme.textMuted}
                 value={notasPedido}
@@ -889,7 +888,7 @@ export default function LogisticaSedeScreen() {
 
               <Text style={[styles.sectionLabel, { color: theme.text }]}>Motivo o Explicación *</Text>
               <TextInput
-                style={[styles.inputBox, { borderColor: theme.border, color: theme.text, backgroundColor: colorScheme === 'dark' ? '#1e293b' : '#f8fafc' }]}
+                style={[styles.inputBox, { borderColor: theme.border, color: theme.text, backgroundColor: isDark ? '#1e293b' : '#f8fafc' }]}
                 placeholder="Ej. Se cayó una botella durante el entrenamiento"
                 placeholderTextColor={theme.textMuted}
                 value={motivoMerma}
@@ -1004,7 +1003,7 @@ export default function LogisticaSedeScreen() {
 
               <Text style={[styles.sectionLabel, { color: theme.text }]}>Motivo del Traspaso</Text>
               <TextInput
-                style={[styles.inputBox, { borderColor: theme.border, color: theme.text, backgroundColor: colorScheme === 'dark' ? '#1e293b' : '#f8fafc' }]}
+                style={[styles.inputBox, { borderColor: theme.border, color: theme.text, backgroundColor: isDark ? '#1e293b' : '#f8fafc' }]}
                 placeholder="Ej. Préstamo de botellas para jornada de partidos"
                 placeholderTextColor={theme.textMuted}
                 value={motivoTraspaso}

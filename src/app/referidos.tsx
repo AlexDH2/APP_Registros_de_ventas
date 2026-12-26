@@ -6,11 +6,9 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
   ActivityIndicator,
   Linking,
   Modal,
-  Share,
   Platform,
   useWindowDimensions,
   KeyboardAvoidingView,
@@ -43,6 +41,7 @@ import { fonts } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import ModalAjustes from '../components/ModalAjustes';
 import { supabase } from '../lib/supabase';
+import { downloadCsvFile } from '../lib/csvExport';
 import { ReferidoAlumno, EstadoReferido } from '../types/referidos';
 import {
   registrarReferido,
@@ -53,6 +52,7 @@ import {
   calcularMetricasReferidos,
   exportarReferidosCSV,
 } from '../lib/referidosService';
+import { appAlert } from '../lib/alert';
 
 const DEPORTES_DISPONIBLES = [
   { id: 'Fútbol', label: '⚽ Fútbol', color: '#16a34a', bg: '#dcfce7' },
@@ -169,16 +169,21 @@ export default function ReferidosScreen() {
       setSyncingOffline(true);
       const res = await sincronizarReferidosOffline();
       if (res.sincronizados > 0) {
-        Alert.alert(
+        appAlert(
           'Sincronización Exitosa',
-          `Se subieron ${res.sincronizados} referidos a la nube en tiempo real.`
+          `Se subieron ${res.sincronizados} referido(s) a la nube en tiempo real.${res.pendientes > 0 ? `\n\nQuedan ${res.pendientes} pendiente(s).` : ''}`
+        );
+      } else if (res.pendientes > 0) {
+        appAlert(
+          'Sincronización Pendiente',
+          `No se pudieron subir ${res.pendientes} referido(s). Verifica que la tabla referidos_alumnos exista en Supabase y tu conexión.`
         );
       } else {
-        Alert.alert('Al día', 'Todos los referidos están sincronizados con la nube.');
+        appAlert('Al día', 'Todos los referidos están sincronizados con la nube.');
       }
       cargarLista();
     } catch {
-      Alert.alert('Aviso', 'No se pudo sincronizar en este momento. Revisa tu conexión.');
+      appAlert('Aviso', 'No se pudo sincronizar en este momento. Revisa tu conexión.');
     } finally {
       setSyncingOffline(false);
     }
@@ -186,20 +191,20 @@ export default function ReferidosScreen() {
 
   const validarFormulario = (): boolean => {
     if (!nombreAlumno.trim()) {
-      Alert.alert('Falta Información', 'Por favor ingresa el nombre completo del alumno.');
+      appAlert('Falta Información', 'Por favor ingresa el nombre completo del alumno.');
       return false;
     }
     if (!edadAlumno.trim()) {
-      Alert.alert('Falta Información', 'Por favor ingresa o selecciona la edad del alumno.');
+      appAlert('Falta Información', 'Por favor ingresa o selecciona la edad del alumno.');
       return false;
     }
     if (!nombreApoderado.trim()) {
-      Alert.alert('Falta Información', 'Por favor ingresa el nombre del apoderado (papá, mamá o tutor).');
+      appAlert('Falta Información', 'Por favor ingresa el nombre del apoderado (papá, mamá o tutor).');
       return false;
     }
     const cleanTel = telefonoReferencia.replace(/\D/g, '');
     if (!cleanTel || cleanTel.length < 7) {
-      Alert.alert(
+      appAlert(
         'Teléfono Inválido',
         'Por favor ingresa un número de teléfono o celular válido (mínimo 7 u 9 dígitos).'
       );
@@ -237,7 +242,7 @@ export default function ReferidosScreen() {
         cargarLista();
       }
     } catch (err: any) {
-      Alert.alert('Error al guardar', err?.message || 'No se pudo registrar el referido.');
+      appAlert('Error al guardar', err?.message || 'No se pudo registrar el referido.');
     } finally {
       setGuardando(false);
     }
@@ -267,7 +272,7 @@ export default function ReferidosScreen() {
 
     const url = `https://wa.me/${phoneWithCode}?text=${encodeURIComponent(mensaje)}`;
     Linking.openURL(url).catch(() => {
-      Alert.alert('Error', 'No se pudo abrir WhatsApp en este dispositivo.');
+      appAlert('Error', 'No se pudo abrir WhatsApp en este dispositivo.');
     });
   };
 
@@ -275,7 +280,7 @@ export default function ReferidosScreen() {
   const llamarApoderado = (telefono: string) => {
     const cleanPhone = telefono.replace(/\D/g, '');
     Linking.openURL(`tel:${cleanPhone}`).catch(() => {
-      Alert.alert('Error', 'No se pudo iniciar la llamada.');
+      appAlert('Error', 'No se pudo iniciar la llamada.');
     });
   };
 
@@ -288,13 +293,13 @@ export default function ReferidosScreen() {
       setReferidoParaCambiar(null);
       cargarLista();
     } else {
-      Alert.alert('Error', 'No se pudo actualizar el estado.');
+      appAlert('Error', 'No se pudo actualizar el estado.');
     }
   };
 
   // Confirmar eliminación
   const confirmarEliminar = (referido: ReferidoAlumno) => {
-    Alert.alert(
+    appAlert(
       '¿Eliminar Referido?',
       `Se eliminará el registro de "${referido.nombre_alumno}". Esta acción no se puede deshacer.`,
       [
@@ -316,36 +321,18 @@ export default function ReferidosScreen() {
   // Exportar a CSV / Excel
   const handleExportarCSV = async () => {
     if (referidos.length === 0) {
-      return Alert.alert('Sin Datos', 'No hay referidos para exportar.');
+      return appAlert('Sin Datos', 'No hay referidos para exportar.');
     }
 
     const csvData = exportarReferidosCSV(referidos);
-
-    if (Platform.OS === 'web') {
-      try {
-        const blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.setAttribute('href', url);
-        link.setAttribute(
-          'download',
-          `referidos_campeones_lima_${new Date().toISOString().slice(0, 10)}.csv`
-        );
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      } catch (e) {
-        Alert.alert('Error', 'No se pudo descargar el archivo en la web.');
-      }
-    } else {
-      try {
-        await Share.share({
-          message: csvData,
-          title: 'Referidos_Campeones_Lima.csv',
-        });
-      } catch (e) {
-        Alert.alert('Error', 'No se pudo compartir el archivo.');
-      }
+    try {
+      await downloadCsvFile(
+        `referidos_campeones_lima_${new Date().toISOString().slice(0, 10)}.csv`,
+        csvData,
+        'Exportar Referidos'
+      );
+    } catch {
+      appAlert('Error', 'No se pudo generar o compartir el archivo CSV.');
     }
   };
 

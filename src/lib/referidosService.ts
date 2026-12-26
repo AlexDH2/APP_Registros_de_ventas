@@ -3,6 +3,19 @@ import { supabase } from './supabase';
 import { ReferidoAlumno, EstadoReferido, MetricasReferidos } from '../types/referidos';
 
 const OFFLINE_KEY = '@referidos_offline_queue';
+let referidosTableSupported: boolean | null = null;
+
+function isMissingReferidosTableError(error: any): boolean {
+  if (!error) return false;
+  const msg = String(error.message || '').toLowerCase();
+  return (
+    error.code === 'PGRST205' ||
+    error.code === '42P01' ||
+    msg.includes('could not find the table') ||
+    msg.includes('does not exist') ||
+    msg.includes('schema cache')
+  );
+}
 
 /**
  * Obtener referidos guardados localmente en cola offline
@@ -59,6 +72,11 @@ export async function registrarReferido(
     notas: referido.notas ? referido.notas.trim() : null,
   };
 
+  if (referidosTableSupported === false) {
+    const savedOffline = await saveReferidoOffline(payload as ReferidoAlumno);
+    return { success: true, data: savedOffline, isOffline: true };
+  }
+
   try {
     const { data, error } = await supabase
       .from('referidos_alumnos')
@@ -67,11 +85,15 @@ export async function registrarReferido(
       .single();
 
     if (error) {
+      if (isMissingReferidosTableError(error)) {
+        referidosTableSupported = false;
+      }
       console.warn('Supabase no disponible para referidos, guardando localmente:', error.message);
       const savedOffline = await saveReferidoOffline(payload as ReferidoAlumno);
       return { success: true, data: savedOffline, isOffline: true };
     }
 
+    referidosTableSupported = true;
     return { success: true, data: data as ReferidoAlumno, isOffline: false };
   } catch (err: any) {
     console.warn('Excepción de red al registrar referido, guardando en cola offline:', err);
@@ -92,28 +114,35 @@ export async function listarReferidos(options?: {
   let remotos: ReferidoAlumno[] = [];
   const offline = await getReferidosOffline();
 
-  try {
-    let q = supabase
-      .from('referidos_alumnos')
-      .select('*')
-      .order('created_at', { ascending: false });
+  if (referidosTableSupported !== false) {
+    try {
+      let q = supabase
+        .from('referidos_alumnos')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-    if (options?.sede_id) {
-      q = q.eq('sede_id', options.sede_id);
-    }
-    if (options?.estado && options.estado !== 'TODOS') {
-      q = q.eq('estado', options.estado);
-    }
-    if (options?.deporte && options.deporte !== 'TODOS') {
-      q = q.ilike('deporte_interesado', `%${options.deporte}%`);
-    }
+      if (options?.sede_id) {
+        q = q.eq('sede_id', options.sede_id);
+      }
+      if (options?.estado && options.estado !== 'TODOS') {
+        q = q.eq('estado', options.estado);
+      }
+      if (options?.deporte && options.deporte !== 'TODOS') {
+        q = q.ilike('deporte_interesado', `%${options.deporte}%`);
+      }
 
-    const { data, error } = await q;
-    if (!error && data) {
-      remotos = data as ReferidoAlumno[];
+      const { data, error } = await q;
+      if (error) {
+        if (isMissingReferidosTableError(error)) {
+          referidosTableSupported = false;
+        }
+      } else if (data) {
+        referidosTableSupported = true;
+        remotos = data as ReferidoAlumno[];
+      }
+    } catch (e) {
+      console.warn('No se pudo conectar con Supabase para listar referidos:', e);
     }
-  } catch (e) {
-    console.warn('No se pudo conectar con Supabase para listar referidos:', e);
   }
 
   // Combinar registros remotos con los guardados offline
@@ -231,10 +260,13 @@ export async function sincronizarReferidosOffline(): Promise<{ sincronizados: nu
   const queue = await getReferidosOffline();
   if (queue.length === 0) return { sincronizados: 0, pendientes: 0 };
 
+  // Reintentar conexión con Supabase al sincronizar manualmente
+  referidosTableSupported = null;
   const pendientesDeNuevo: ReferidoAlumno[] = [];
   let sincronizados = 0;
 
-  for (const item of queue) {
+  for (let i = 0; i < queue.length; i++) {
+    const item = queue[i];
     try {
       const { isOffline, ...cleanData } = item;
       // Remover el id temporal para que Supabase asigne el BigSerial
@@ -245,8 +277,14 @@ export async function sincronizarReferidosOffline(): Promise<{ sincronizados: nu
         .insert([dataToInsert]);
 
       if (error) {
+        if (isMissingReferidosTableError(error)) {
+          referidosTableSupported = false;
+          pendientesDeNuevo.push(...queue.slice(i));
+          break;
+        }
         pendientesDeNuevo.push(item);
       } else {
+        referidosTableSupported = true;
         sincronizados++;
       }
     } catch {

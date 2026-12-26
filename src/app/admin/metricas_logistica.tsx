@@ -5,24 +5,23 @@ import {
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  Alert,
-  useColorScheme
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { supabase } from '../../lib/supabase';
-import { colors, fonts } from '../../theme';
+import { fonts } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
+import { useRequireRole } from '../../lib/auth';
 import {
-  TrendingUp,
   AlertTriangle,
   CheckCircle,
-  Calendar,
   Droplets,
   Zap,
   MapPin,
   Trash2,
   Hourglass
 } from 'lucide-react-native';
+import { appAlert } from '../../lib/alert';
 
 type SedeMetric = {
   id: number;
@@ -36,8 +35,8 @@ type SedeMetric = {
 };
 
 export default function MetricasLogisticaScreen() {
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === 'dark' ? colors.dark : colors.light;
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN', 'LOGISTICA'], 'Acceso exclusivo para Logística o Administrador.');
+  const { theme, isDark } = useAppTheme();
 
   const [loading, setLoading] = useState(true);
   const [metricas, setMetricas] = useState<SedeMetric[]>([]);
@@ -50,8 +49,10 @@ export default function MetricasLogisticaScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      calcularMetricas();
-    }, [])
+      if (authorized) {
+        calcularMetricas();
+      }
+    }, [authorized])
   );
 
   const calcularMetricas = async () => {
@@ -120,7 +121,7 @@ export default function MetricasLogisticaScreen() {
       setMetricas(metricasProcesadas);
     } catch (e) {
       console.log('Error calculando métricas logísticas:', e);
-      Alert.alert('Error', 'No se pudieron calcular las métricas predictivas.');
+      appAlert('Error', 'No se pudieron calcular las métricas predictivas.');
     } finally {
       setLoading(false);
     }
@@ -145,6 +146,15 @@ export default function MetricasLogisticaScreen() {
     textMuted: { fontFamily: fonts.regular, color: theme.textMuted, fontSize: 13 },
   });
 
+  if (authorized === null) {
+    return (
+      <SafeAreaView style={[dynamicStyles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </SafeAreaView>
+    );
+  }
+  if (!authorized) return null;
+
   return (
     <SafeAreaView style={dynamicStyles.container}>
       <View style={styles.header}>
@@ -159,23 +169,26 @@ export default function MetricasLogisticaScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
           {/* Tarjeta Resumen Mermas */}
-          <View style={[dynamicStyles.card, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]}>
+          <View style={[
+            dynamicStyles.card,
+            { backgroundColor: isDark ? '#450a0a' : '#fef2f2', borderColor: isDark ? '#7f1d1d' : '#fecaca' }
+          ]}>
             <View style={styles.mermaHeader}>
               <Trash2 color="#ef4444" size={20} />
-              <Text style={styles.mermaTitle}>Resumen de Pérdidas y Bajas</Text>
+              <Text style={[styles.mermaTitle, isDark && { color: '#fca5a5' }]}>Resumen de Pérdidas y Bajas</Text>
             </View>
             <View style={styles.mermaStatsGrid}>
               <View style={styles.mermaStatItem}>
-                <Text style={styles.mermaVal}>{resumenMermas.roturas}</Text>
-                <Text style={styles.mermaLbl}>Roturas / Defectos</Text>
+                <Text style={[styles.mermaVal, isDark && { color: '#fecaca' }]}>{resumenMermas.roturas}</Text>
+                <Text style={[styles.mermaLbl, isDark && { color: '#fca5a5' }]}>Roturas / Defectos</Text>
               </View>
               <View style={styles.mermaStatItem}>
-                <Text style={styles.mermaVal}>{resumenMermas.vencimientos}</Text>
-                <Text style={styles.mermaLbl}>Vencimientos</Text>
+                <Text style={[styles.mermaVal, isDark && { color: '#fecaca' }]}>{resumenMermas.vencimientos}</Text>
+                <Text style={[styles.mermaLbl, isDark && { color: '#fca5a5' }]}>Vencimientos</Text>
               </View>
               <View style={styles.mermaStatItem}>
-                <Text style={styles.mermaVal}>{resumenMermas.cortesias}</Text>
-                <Text style={styles.mermaLbl}>Cortesías</Text>
+                <Text style={[styles.mermaVal, isDark && { color: '#fecaca' }]}>{resumenMermas.cortesias}</Text>
+                <Text style={[styles.mermaLbl, isDark && { color: '#fca5a5' }]}>Cortesías</Text>
               </View>
             </View>
           </View>
@@ -202,14 +215,14 @@ export default function MetricasLogisticaScreen() {
                   </View>
 
                   {tieneRiesgo ? (
-                    <View style={styles.alertChip}>
-                      <AlertTriangle color="#d97706" size={14} />
-                      <Text style={styles.alertChipText}>Reabastecer Pronto</Text>
+                    <View style={[styles.alertChip, isDark && { backgroundColor: '#451a03' }]}>
+                      <AlertTriangle color={isDark ? '#fbbf24' : '#d97706'} size={14} />
+                      <Text style={[styles.alertChipText, isDark && { color: '#fbbf24' }]}>Reabastecer Pronto</Text>
                     </View>
                   ) : (
-                    <View style={styles.okChip}>
-                      <CheckCircle color="#10b981" size={14} />
-                      <Text style={styles.okChipText}>Stock Saludable</Text>
+                    <View style={[styles.okChip, isDark && { backgroundColor: '#064e3b' }]}>
+                      <CheckCircle color={isDark ? '#34d399' : '#10b981'} size={14} />
+                      <Text style={[styles.okChipText, isDark && { color: '#34d399' }]}>Stock Saludable</Text>
                     </View>
                   )}
                 </View>
@@ -226,9 +239,12 @@ export default function MetricasLogisticaScreen() {
                     </Text>
                   </View>
 
-                  <View style={[styles.autonomiaBadge, { backgroundColor: m.diasAutonomiaAgua <= 2 ? '#fee2e2' : '#ecfdf5' }]}>
-                    <Hourglass color={m.diasAutonomiaAgua <= 2 ? '#ef4444' : '#10b981'} size={14} />
-                    <Text style={[styles.autonomiaText, { color: m.diasAutonomiaAgua <= 2 ? '#ef4444' : '#10b981' }]}>
+                  <View style={[
+                    styles.autonomiaBadge,
+                    { backgroundColor: m.diasAutonomiaAgua <= 2 ? (isDark ? '#450a0a' : '#fee2e2') : (isDark ? '#064e3b' : '#ecfdf5') }
+                  ]}>
+                    <Hourglass color={m.diasAutonomiaAgua <= 2 ? (isDark ? '#f87171' : '#ef4444') : (isDark ? '#34d399' : '#10b981')} size={14} />
+                    <Text style={[styles.autonomiaText, { color: m.diasAutonomiaAgua <= 2 ? (isDark ? '#f87171' : '#ef4444') : (isDark ? '#34d399' : '#10b981') }]}>
                       {m.diasAutonomiaAgua} días
                     </Text>
                   </View>
@@ -246,9 +262,12 @@ export default function MetricasLogisticaScreen() {
                     </Text>
                   </View>
 
-                  <View style={[styles.autonomiaBadge, { backgroundColor: m.diasAutonomiaGatorade <= 2 ? '#fee2e2' : '#ecfdf5' }]}>
-                    <Hourglass color={m.diasAutonomiaGatorade <= 2 ? '#ef4444' : '#10b981'} size={14} />
-                    <Text style={[styles.autonomiaText, { color: m.diasAutonomiaGatorade <= 2 ? '#ef4444' : '#10b981' }]}>
+                  <View style={[
+                    styles.autonomiaBadge,
+                    { backgroundColor: m.diasAutonomiaGatorade <= 2 ? (isDark ? '#450a0a' : '#fee2e2') : (isDark ? '#064e3b' : '#ecfdf5') }
+                  ]}>
+                    <Hourglass color={m.diasAutonomiaGatorade <= 2 ? (isDark ? '#f87171' : '#ef4444') : (isDark ? '#34d399' : '#10b981')} size={14} />
+                    <Text style={[styles.autonomiaText, { color: m.diasAutonomiaGatorade <= 2 ? (isDark ? '#f87171' : '#ef4444') : (isDark ? '#34d399' : '#10b981') }]}>
                       {m.diasAutonomiaGatorade} días
                     </Text>
                   </View>

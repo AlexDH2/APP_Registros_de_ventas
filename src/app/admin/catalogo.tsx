@@ -6,27 +6,27 @@ import {
   FlatList,
   TextInput,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
   Switch,
-  useColorScheme,
   KeyboardAvoidingView,
-  Platform
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { supabase } from '../../lib/supabase';
-import { colors, fonts } from '../../theme';
+import { fonts } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
+import { useRequireRole } from '../../lib/auth';
 import AnimatedButton from '../../components/AnimatedButton';
 import {
   Tag,
   Plus,
   Package,
-  DollarSign,
   Trash2,
   CheckCircle2,
   X
 } from 'lucide-react-native';
+import { appAlert } from '../../lib/alert';
 
 type Producto = {
   id: number;
@@ -38,8 +38,8 @@ type Producto = {
 };
 
 export default function CatalogoProductosScreen() {
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === 'dark' ? colors.dark : colors.light;
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN'], 'Acceso exclusivo para el Administrador.');
+  const { theme, isDark } = useAppTheme();
 
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,8 +54,10 @@ export default function CatalogoProductosScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadProductos();
-    }, [])
+      if (authorized) {
+        loadProductos();
+      }
+    }, [authorized])
   );
 
   const loadProductos = async () => {
@@ -76,11 +78,11 @@ export default function CatalogoProductosScreen() {
   };
 
   const handleCrearProducto = async () => {
-    if (!nombre.trim()) return Alert.alert('Aviso', 'Ingresa el nombre del producto');
+    if (!nombre.trim()) return appAlert('Aviso', 'Ingresa el nombre del producto');
     const pVenta = parseFloat(precioVenta);
     const pCosto = parseFloat(costoCompra) || 0;
 
-    if (isNaN(pVenta) || pVenta <= 0) return Alert.alert('Aviso', 'Ingresa un precio de venta válido');
+    if (isNaN(pVenta) || pVenta <= 0) return appAlert('Aviso', 'Ingresa un precio de venta válido');
 
     setSaving(true);
     try {
@@ -94,14 +96,14 @@ export default function CatalogoProductosScreen() {
 
       if (error) throw error;
 
-      Alert.alert('¡Producto Creado!', `${nombre} se agregó al catálogo.`);
+      appAlert('¡Producto Creado!', `${nombre} se agregó al catálogo.`);
       setNombre('');
       setPrecioVenta('');
       setCostoCompra('');
       setShowAddForm(false);
       loadProductos();
     } catch (e: any) {
-      Alert.alert('Error', 'No se pudo crear: ' + e.message);
+      appAlert('Error', 'No se pudo crear: ' + e.message);
     } finally {
       setSaving(false);
     }
@@ -117,12 +119,12 @@ export default function CatalogoProductosScreen() {
       if (error) throw error;
       setProductos(prev => prev.map(p => p.id === prod.id ? { ...p, activo: !p.activo } : p));
     } catch (e: any) {
-      Alert.alert('Error', 'No se pudo actualizar');
+      appAlert('Error', 'No se pudo actualizar');
     }
   };
 
   const handleEliminarProducto = async (id: number) => {
-    Alert.alert('Eliminar Producto', '¿Seguro que deseas borrar este producto del catálogo?', [
+    appAlert('Eliminar Producto', '¿Seguro que deseas borrar este producto del catálogo?', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Eliminar',
@@ -132,7 +134,7 @@ export default function CatalogoProductosScreen() {
             await supabase.from('catalogo_productos').delete().eq('id', id);
             setProductos(prev => prev.filter(p => p.id !== id));
           } catch (e) {
-            Alert.alert('Error', 'No se pudo eliminar');
+            appAlert('Error', 'No se pudo eliminar');
           }
         }
       }
@@ -157,6 +159,15 @@ export default function CatalogoProductosScreen() {
     textTitle: { fontFamily: fonts.bold, color: theme.text, fontSize: 16 },
     textMuted: { fontFamily: fonts.regular, color: theme.textMuted, fontSize: 13 },
   });
+
+  if (authorized === null) {
+    return (
+      <SafeAreaView style={[dynamicStyles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </SafeAreaView>
+    );
+  }
+  if (!authorized) return null;
 
   return (
     <SafeAreaView style={dynamicStyles.container}>
@@ -204,10 +215,18 @@ export default function CatalogoProductosScreen() {
               {['Snack', 'Bebida', 'Deportivo', 'Otro'].map(c => (
                 <TouchableOpacity
                   key={c}
-                  style={[styles.catChip, categoria === c && { backgroundColor: theme.primary, borderColor: theme.primary }]}
+                  style={[
+                    styles.catChip,
+                    { backgroundColor: isDark ? theme.background : '#f8fafc', borderColor: theme.border },
+                    categoria === c && { backgroundColor: theme.primary, borderColor: theme.primary }
+                  ]}
                   onPress={() => setCategoria(c)}
                 >
-                  <Text style={[styles.catChipText, categoria === c && { color: 'white', fontFamily: fonts.bold }]}>{c}</Text>
+                  <Text style={[
+                    styles.catChipText,
+                    { color: theme.textMuted },
+                    categoria === c && { color: 'white', fontFamily: fonts.bold }
+                  ]}>{c}</Text>
                 </TouchableOpacity>
               ))}
             </View>

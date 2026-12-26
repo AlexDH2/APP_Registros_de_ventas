@@ -1,16 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Alert,
   Image,
   ActivityIndicator,
   TextInput,
   Modal,
-  FlatList
+  FlatList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -34,6 +33,10 @@ import {
   Image as ImageIcon,
   Trash2
 } from 'lucide-react-native';
+import { appAlert } from '../lib/alert';
+import { useAppTheme } from '../context/ThemeContext';
+import { AppTheme, fonts } from '../theme';
+import { useRequireRole } from '../lib/auth';
 
 type Sede = {
   id: number;
@@ -43,6 +46,10 @@ type Sede = {
 type CondicionEnvio = 'COMPLETO' | 'PARCIAL' | 'CON_EXTRA';
 
 export default function DeliveryScreen() {
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN', 'LOGISTICA'], 'Acceso exclusivo para Logística o Administrador.');
+  const { theme, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(theme, isDark), [theme, isDark]);
+
   const params = useLocalSearchParams<{
     pedido_id?: string;
     sede_id?: string;
@@ -89,8 +96,10 @@ export default function DeliveryScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    inicializar();
-  }, []);
+    if (authorized) {
+      inicializar();
+    }
+  }, [authorized]);
 
   const inicializar = async () => {
     setLoading(true);
@@ -131,7 +140,7 @@ export default function DeliveryScreen() {
   };
 
   const fetchCentralStock = async () => {
-    const { data } = await supabase.from('almacen_central').select('*').eq('id', 1).single();
+    const { data } = await supabase.from('almacen_central').select('*').eq('id', 1).maybeSingle();
     if (data) {
       setCentralStock({ agua: data.agua_stock, gatorade: data.gatorade_stock });
     }
@@ -184,7 +193,7 @@ export default function DeliveryScreen() {
       setGatoradeEntregada(ped.gatorade_solicitada);
     }
     setDescripcion(`Atención a Pedido #${ped.id} de ${sedeDestino?.nombre || 'Sede'}`);
-    Alert.alert('Pedido Vinculado', `Se vinculó el pedido #${ped.id} de ${ped.agua_solicitada} Aguas y ${ped.gatorade_solicitada} Gatorades.`);
+    appAlert('Pedido Vinculado', `Se vinculó el pedido #${ped.id} de ${ped.agua_solicitada} Aguas y ${ped.gatorade_solicitada} Gatorades.`);
   };
 
   // Cambio de condición: COMPLETO / PARCIAL / CON_EXTRA
@@ -229,7 +238,7 @@ export default function DeliveryScreen() {
   const tomarFotoCamara = async () => {
     const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
     if (permissionResult.granted === false) {
-      Alert.alert('Permiso Requerido', 'Necesitas permitir el acceso a la cámara para tomar fotos de las entregas.');
+      appAlert('Permiso Requerido', 'Necesitas permitir el acceso a la cámara para tomar fotos de las entregas.');
       return;
     }
 
@@ -248,7 +257,7 @@ export default function DeliveryScreen() {
   const elegirDeGaleria = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (permissionResult.granted === false) {
-      Alert.alert('Permiso Requerido', 'Necesitas permitir el acceso a tu galería para adjuntar fotos de entrega.');
+      appAlert('Permiso Requerido', 'Necesitas permitir el acceso a tu galería para adjuntar fotos de entrega.');
       return;
     }
 
@@ -265,7 +274,7 @@ export default function DeliveryScreen() {
   };
 
   const pickImage = () => {
-    Alert.alert(
+    appAlert(
       'Foto de Mercadería / Despacho',
       'Elige el origen de la imagen:',
       [
@@ -292,17 +301,17 @@ export default function DeliveryScreen() {
 
   const guardarEntrega = async () => {
     if (isSavingRef.current || saving) return;
-    if (!sedeDestino) return Alert.alert('Aviso', 'Selecciona la sede receptora del despacho');
-    if (!descripcion.trim()) return Alert.alert('Aviso', 'Ingresa una descripción del despacho');
+    if (!sedeDestino) return appAlert('Aviso', 'Selecciona la sede receptora del despacho');
+    if (!descripcion.trim()) return appAlert('Aviso', 'Ingresa una descripción del despacho');
     if (aguaEntregada === 0 && gatoradeEntregada === 0) {
-      return Alert.alert('Aviso', 'No has indicado cantidades a entregar (mínimo 1 botella)');
+      return appAlert('Aviso', 'No has indicado cantidades a entregar (mínimo 1 botella)');
     }
-    if (!image) return Alert.alert('Aviso', 'Es obligatorio tomar una foto de la mercadería para la constancia');
+    if (!image) return appAlert('Aviso', 'Es obligatorio tomar una foto de la mercadería para la constancia');
 
     // Validación según condición
     if (condicion === 'PARCIAL' && (faltanteAgua > 0 || faltanteGat > 0)) {
       if (!motivoCondicion.trim()) {
-        return Alert.alert(
+        return appAlert(
           'Falta Justificación',
           'Al realizar un despacho parcial, ingresa el motivo o justificación (ej. falta de stock, vehículo con espacio limitado).'
         );
@@ -310,7 +319,7 @@ export default function DeliveryScreen() {
     }
 
     if (condicion === 'CON_EXTRA' && extraAgua === 0 && extraGat === 0) {
-      Alert.alert(
+      appAlert(
         'Atención: No hay Material Extra',
         'Has seleccionado "Con Material Extra" pero las cantidades son iguales o menores a lo solicitado. Si el despacho es exacto, selecciona la condición "Completo".'
       );
@@ -320,13 +329,13 @@ export default function DeliveryScreen() {
     // Validación stock Almacén Central
     if (centralStock) {
       if (stockInsuficienteAgua) {
-        return Alert.alert(
+        return appAlert(
           '⚠️ Stock Insuficiente en Oficina',
           `En el Almacén Central solo hay ${centralStock.agua} botellas de Agua disponibles. No puedes despachar ${aguaEntregada}.`
         );
       }
       if (stockInsuficienteGat) {
-        return Alert.alert(
+        return appAlert(
           '⚠️ Stock Insuficiente en Oficina',
           `En el Almacén Central solo hay ${centralStock.gatorade} botellas de Gatorade disponibles. No puedes despachar ${gatoradeEntregada}.`
         );
@@ -337,23 +346,31 @@ export default function DeliveryScreen() {
     setSaving(true);
     try {
       // 1. Re-validar stock fresco en Almacén Central
-      const { data: centralFresco } = await supabase.from('almacen_central').select('*').eq('id', 1).single();
+      const { data: centralFresco } = await supabase.from('almacen_central').select('*').eq('id', 1).maybeSingle();
       if (centralFresco) {
         if (aguaEntregada > centralFresco.agua_stock || gatoradeEntregada > centralFresco.gatorade_stock) {
           setSaving(false);
           isSavingRef.current = false;
-          return Alert.alert('Stock Insuficiente', 'El stock de oficina cambió recientemente y no cubre esta cantidad.');
+          return appAlert('Stock Insuficiente', 'El stock de oficina cambió recientemente y no cubre esta cantidad.');
         }
       }
 
       const fileName = `entrega_${Date.now()}.jpg`;
       const filePath = `logistica/${fileName}`;
-      if (!image.base64) throw new Error('Imagen inválida o corrupta');
+      let uploadBody: ArrayBuffer | Blob;
+      if (image.base64) {
+        uploadBody = decode(image.base64);
+      } else if (image.uri) {
+        const res = await fetch(image.uri);
+        uploadBody = await res.blob();
+      } else {
+        throw new Error('Imagen inválida o corrupta');
+      }
 
       // 2. Subir foto de constancia
       const { error: uploadError } = await supabase.storage
         .from('comprobantes')
-        .upload(filePath, decode(image.base64), { contentType: 'image/jpeg' });
+        .upload(filePath, uploadBody, { contentType: image.mimeType || 'image/jpeg' });
       if (uploadError) throw new Error('No se pudo subir la foto: ' + uploadError.message);
 
       const { data: urlData } = supabase.storage.from('comprobantes').getPublicUrl(filePath);
@@ -414,7 +431,8 @@ export default function DeliveryScreen() {
           .from('sedes')
           .select('id')
           .ilike('nombre', 'oficina')
-          .single();
+          .limit(1)
+          .maybeSingle();
 
         if (sedeOficina) {
           await supabase.from('inventario_bebidas').update({
@@ -456,18 +474,27 @@ export default function DeliveryScreen() {
       }
       mensajeExito += '\n\nEl pedido se marcará como COMPLETADO y las bebidas se sumarán al inventario cuando el profesor o auxiliar de la sede confirme la recepción física.';
 
-      Alert.alert(
+      appAlert(
         '¡Despacho Puesto en Ruta!',
         mensajeExito,
         [{ text: 'OK', onPress: () => router.back() }]
       );
     } catch (error: any) {
-      Alert.alert('Error al Registrar', error.message || 'Ocurrió un problema inesperado.');
+      appAlert('Error al Registrar', error.message || 'Ocurrió un problema inesperado.');
     } finally {
       isSavingRef.current = false;
       setSaving(false);
     }
   };
+
+  if (authorized === null) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color="#10b981" />
+      </View>
+    );
+  }
+  if (!authorized) return null;
 
   if (loading) {
     return (
@@ -499,14 +526,14 @@ export default function DeliveryScreen() {
           </View>
           {centralStock && (
             <View style={styles.stockChipRow}>
-              <View style={[styles.stockMiniChip, { backgroundColor: '#e0f2fe', borderColor: '#bae6fd' }]}>
-                <Droplets color="#0ea5e9" size={14} />
+              <View style={[styles.stockMiniChip, { backgroundColor: isDark ? '#0c4a6e' : '#e0f2fe', borderColor: isDark ? '#0284c7' : '#bae6fd' }]}>
+                <Droplets color={isDark ? '#38bdf8' : '#0ea5e9'} size={14} />
                 <Text style={styles.stockMiniText} numberOfLines={1}>
                   Stock: <Text style={styles.stockBold}>{centralStock.agua}</Text> Aguas
                 </Text>
               </View>
-              <View style={[styles.stockMiniChip, { backgroundColor: '#fef3c7', borderColor: '#fde68a' }]}>
-                <Zap color="#d97706" size={14} />
+              <View style={[styles.stockMiniChip, { backgroundColor: isDark ? '#451a03' : '#fef3c7', borderColor: isDark ? '#b45309' : '#fde68a' }]}>
+                <Zap color={isDark ? '#fbbf24' : '#d97706'} size={14} />
                 <Text style={styles.stockMiniText} numberOfLines={1}>
                   Stock: <Text style={styles.stockBold}>{centralStock.gatorade}</Text> Gat
                 </Text>
@@ -524,11 +551,15 @@ export default function DeliveryScreen() {
                 <Text style={styles.pedidoBadgeText}>Atendiendo Pedido #{pedidoId}</Text>
               </View>
               <View style={[styles.urgencyBadge, {
-                backgroundColor: urgenciaPedido === 'ALTA' ? '#fef2f2' : urgenciaPedido === 'MEDIA' ? '#fffbeb' : '#ecfdf5',
+                backgroundColor: urgenciaPedido === 'ALTA'
+                  ? (isDark ? '#450a0a' : '#fef2f2')
+                  : urgenciaPedido === 'MEDIA'
+                    ? (isDark ? '#451a03' : '#fffbeb')
+                    : (isDark ? '#064e3b' : '#ecfdf5'),
                 borderColor: urgenciaPedido === 'ALTA' ? '#ef4444' : urgenciaPedido === 'MEDIA' ? '#f59e0b' : '#10b981'
               }]}>
                 <Text style={[styles.urgencyText, {
-                  color: urgenciaPedido === 'ALTA' ? '#ef4444' : urgenciaPedido === 'MEDIA' ? '#d97706' : '#10b981'
+                  color: urgenciaPedido === 'ALTA' ? (isDark ? '#fca5a5' : '#ef4444') : urgenciaPedido === 'MEDIA' ? (isDark ? '#fbbf24' : '#d97706') : (isDark ? '#34d399' : '#10b981')
                 }]}>
                   Urgencia: {urgenciaPedido}
                 </Text>
@@ -536,7 +567,7 @@ export default function DeliveryScreen() {
             </View>
 
             <Text style={styles.pedidoSolicitante}>
-              Solicitado por: <Text style={{ fontWeight: '700', color: '#0f172a' }}>{solicitadoPor}</Text>
+              Solicitado por: <Text style={{ fontFamily: fonts.bold, color: theme.text }}>{solicitadoPor}</Text>
             </Text>
 
             <View style={styles.pedidoQtyRow}>
@@ -565,11 +596,11 @@ export default function DeliveryScreen() {
           onPress={() => setShowSedes(true)}
           disabled={!!params.sede_id}
         >
-          <MapPin color="#64748b" size={20} />
-          <Text style={[styles.dropdownText, !sedeDestino && { color: '#94a3b8' }]}>
+          <MapPin color={theme.textMuted} size={20} />
+          <Text style={[styles.dropdownText, !sedeDestino && { color: theme.textMuted }]}>
             {sedeDestino ? sedeDestino.nombre : 'Seleccionar sede destino...'}
           </Text>
-          {!params.sede_id && <ChevronDown color="#64748b" size={20} />}
+          {!params.sede_id && <ChevronDown color={theme.textMuted} size={20} />}
         </TouchableOpacity>
 
         {/* Sugerencias de Pedidos Pendientes de la Sede (si no vino con param) */}
@@ -617,10 +648,10 @@ export default function DeliveryScreen() {
             ]}
             onPress={() => handleCambiarCondicion('COMPLETO')}
           >
-            <View style={[styles.condIconWrap, { backgroundColor: condicion === 'COMPLETO' ? '#10b981' : '#f1f5f9' }]}>
-              <CheckCircle2 color={condicion === 'COMPLETO' ? 'white' : '#64748b'} size={20} />
+            <View style={[styles.condIconWrap, { backgroundColor: condicion === 'COMPLETO' ? '#10b981' : theme.surface }]}>
+              <CheckCircle2 color={condicion === 'COMPLETO' ? 'white' : theme.textMuted} size={20} />
             </View>
-            <Text style={[styles.condTabTitle, condicion === 'COMPLETO' && { color: '#047857' }]}>
+            <Text style={[styles.condTabTitle, condicion === 'COMPLETO' && { color: isDark ? '#34d399' : '#047857' }]}>
               Completo
             </Text>
             <Text style={styles.condTabDesc}>100% Exacto</Text>
@@ -634,10 +665,10 @@ export default function DeliveryScreen() {
             ]}
             onPress={() => handleCambiarCondicion('PARCIAL')}
           >
-            <View style={[styles.condIconWrap, { backgroundColor: condicion === 'PARCIAL' ? '#f59e0b' : '#f1f5f9' }]}>
-              <AlertCircle color={condicion === 'PARCIAL' ? 'white' : '#64748b'} size={20} />
+            <View style={[styles.condIconWrap, { backgroundColor: condicion === 'PARCIAL' ? '#f59e0b' : theme.surface }]}>
+              <AlertCircle color={condicion === 'PARCIAL' ? 'white' : theme.textMuted} size={20} />
             </View>
-            <Text style={[styles.condTabTitle, condicion === 'PARCIAL' && { color: '#b45309' }]}>
+            <Text style={[styles.condTabTitle, condicion === 'PARCIAL' && { color: isDark ? '#fbbf24' : '#b45309' }]}>
               Parcial
             </Text>
             <Text style={styles.condTabDesc}>Envío incompleto</Text>
@@ -651,10 +682,10 @@ export default function DeliveryScreen() {
             ]}
             onPress={() => handleCambiarCondicion('CON_EXTRA')}
           >
-            <View style={[styles.condIconWrap, { backgroundColor: condicion === 'CON_EXTRA' ? '#8b5cf6' : '#f1f5f9' }]}>
-              <Sparkles color={condicion === 'CON_EXTRA' ? 'white' : '#64748b'} size={20} />
+            <View style={[styles.condIconWrap, { backgroundColor: condicion === 'CON_EXTRA' ? '#8b5cf6' : theme.surface }]}>
+              <Sparkles color={condicion === 'CON_EXTRA' ? 'white' : theme.textMuted} size={20} />
             </View>
-            <Text style={[styles.condTabTitle, condicion === 'CON_EXTRA' && { color: '#6d28d9' }]}>
+            <Text style={[styles.condTabTitle, condicion === 'CON_EXTRA' && { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
               Con Extra
             </Text>
             <Text style={styles.condTabDesc}>Refuerzo mayor</Text>
@@ -730,7 +761,7 @@ export default function DeliveryScreen() {
                   ? 'Ej. Quiebre temporal de stock en oficina, se completa mañana'
                   : 'Ej. Refuerzo solicitado telefónicamente por alta afluencia o torneo'
               }
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={theme.textMuted}
               value={motivoCondicion}
               onChangeText={setMotivoCondicion}
             />
@@ -755,7 +786,7 @@ export default function DeliveryScreen() {
           {/* Fila Agua */}
           <View style={styles.beverageRow}>
             <View style={styles.beverageInfo}>
-              <View style={[styles.iconBox, { backgroundColor: '#e0f2fe' }]}>
+              <View style={[styles.iconBox, { backgroundColor: isDark ? '#0c4a6e' : '#e0f2fe' }]}>
                 <Droplets color="#0ea5e9" size={20} />
               </View>
               <View>
@@ -824,7 +855,7 @@ export default function DeliveryScreen() {
           {/* Fila Gatorade */}
           <View style={styles.beverageRow}>
             <View style={styles.beverageInfo}>
-              <View style={[styles.iconBox, { backgroundColor: '#fef3c7' }]}>
+              <View style={[styles.iconBox, { backgroundColor: isDark ? '#451a03' : '#fef3c7' }]}>
                 <Zap color="#d97706" size={20} />
               </View>
               <View>
@@ -924,10 +955,11 @@ export default function DeliveryScreen() {
         <Text style={styles.sectionTitle}>Descripción o Referencia</Text>
         <View style={styles.inputCard}>
           <View style={styles.inputGroup}>
-            <FileText color="#94a3b8" size={20} />
+            <FileText color={theme.textMuted} size={20} />
             <TextInput
               style={styles.input}
               placeholder="Descripción (Ej. Despacho matutino con camioneta)"
+              placeholderTextColor={theme.textMuted}
               value={descripcion}
               onChangeText={setDescripcion}
             />
@@ -962,7 +994,7 @@ export default function DeliveryScreen() {
                 <Text style={styles.btnOptionCameraText}>Tomar Foto</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnOptionGallery} onPress={elegirDeGaleria} activeOpacity={0.85}>
-                <ImageIcon color="#0f172a" size={20} />
+                <ImageIcon color={theme.text} size={20} />
                 <Text style={styles.btnOptionGalleryText}>Abrir Galería</Text>
               </TouchableOpacity>
             </View>
@@ -1022,19 +1054,19 @@ export default function DeliveryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fafc' },
+const createStyles = (theme: AppTheme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
   scroll: { padding: 18, paddingBottom: 50 },
 
   headerSubtitleBox: { marginBottom: 14, marginTop: 2 },
-  subtitle: { fontSize: 13, color: '#64748b', fontWeight: '500' },
+  subtitle: { fontSize: 13, color: theme.textMuted, fontFamily: fonts.medium },
 
   originCard: {
-    backgroundColor: '#eff6ff',
+    backgroundColor: isDark ? '#1e3a8a33' : '#eff6ff',
     padding: 14,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: isDark ? '#1e40af' : '#bfdbfe',
     marginBottom: 16
   },
   originTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -1042,12 +1074,12 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#e0f2fe',
+    backgroundColor: isDark ? '#0c4a6e' : '#e0f2fe',
     justifyContent: 'center',
     alignItems: 'center'
   },
-  originTitle: { fontSize: 11, fontWeight: '700', color: '#1e40af', textTransform: 'uppercase', letterSpacing: 0.5 },
-  originSub: { fontSize: 14, fontWeight: '800', color: '#0f172a', marginTop: 1 },
+  originTitle: { fontSize: 11, fontFamily: fonts.bold, color: isDark ? '#93c5fd' : '#1e40af', textTransform: 'uppercase', letterSpacing: 0.5 },
+  originSub: { fontSize: 14, fontFamily: fonts.extraBold, color: theme.text, marginTop: 1 },
   stockChipRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   stockMiniChip: {
     flex: 1,
@@ -1060,16 +1092,16 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1
   },
-  stockMiniText: { fontSize: 12, fontWeight: '600', color: '#334155' },
-  stockBold: { fontWeight: '800', color: '#0f172a' },
+  stockMiniText: { fontSize: 12, fontFamily: fonts.semiBold, color: theme.textMuted },
+  stockBold: { fontFamily: fonts.extraBold, color: theme.text },
 
   pedidoCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: theme.card,
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
     borderWidth: 1.5,
-    borderColor: '#93c5fd',
+    borderColor: isDark ? '#1d4ed8' : '#93c5fd',
     shadowColor: '#2563eb',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -1078,167 +1110,167 @@ const styles = StyleSheet.create({
   },
   pedidoHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   pedidoBadge: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pedidoBadgeText: { fontSize: 14, fontWeight: '800', color: '#1e40af' },
+  pedidoBadgeText: { fontSize: 14, fontFamily: fonts.extraBold, color: isDark ? '#93c5fd' : '#1e40af' },
   urgencyBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1 },
-  urgencyText: { fontSize: 11, fontWeight: '700' },
-  pedidoSolicitante: { fontSize: 13, color: '#64748b', marginBottom: 10 },
+  urgencyText: { fontSize: 11, fontFamily: fonts.bold },
+  pedidoSolicitante: { fontSize: 13, fontFamily: fonts.regular, color: theme.textMuted, marginBottom: 10 },
   pedidoQtyRow: { flexDirection: 'row', gap: 12, marginBottom: 8 },
-  pedidoQtyItem: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, flex: 1 },
-  pedidoQtyLabel: { fontSize: 11, color: '#64748b' },
-  pedidoQtyValue: { fontSize: 12, fontWeight: '700', color: '#0f172a' },
-  pedidoNotas: { fontSize: 12, fontStyle: 'italic', color: '#64748b', marginTop: 4 },
+  pedidoQtyItem: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: theme.surface, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, flex: 1 },
+  pedidoQtyLabel: { fontSize: 11, fontFamily: fonts.regular, color: theme.textMuted },
+  pedidoQtyValue: { fontSize: 12, fontFamily: fonts.bold, color: theme.text },
+  pedidoNotas: { fontSize: 12, fontStyle: 'italic', color: theme.textMuted, marginTop: 4 },
 
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#1e293b', marginBottom: 8, marginTop: 6 },
-  sectionSub: { fontSize: 12, color: '#64748b', marginBottom: 14, marginTop: -4 },
+  sectionTitle: { fontSize: 15, fontFamily: fonts.bold, color: theme.text, marginBottom: 8, marginTop: 6 },
+  sectionSub: { fontSize: 12, fontFamily: fonts.regular, color: theme.textMuted, marginBottom: 14, marginTop: -4 },
 
   dropdown: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: theme.card,
     padding: 16,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: theme.border,
     marginBottom: 14
   },
-  dropdownText: { flex: 1, marginLeft: 12, fontSize: 15, color: '#0f172a', fontWeight: '500' },
+  dropdownText: { flex: 1, marginLeft: 12, fontSize: 15, color: theme.text, fontFamily: fonts.medium },
 
-  pendingSuggestions: { backgroundColor: '#f8fafc', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
-  pendingSuggestionsTitle: { fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 8 },
-  pendingSuggestionCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1', marginBottom: 6 },
-  pendingSugText: { fontSize: 13, fontWeight: '700', color: '#0f172a' },
-  pendingSugSub: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  pendingSuggestions: { backgroundColor: theme.surface, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.border, marginBottom: 16 },
+  pendingSuggestionsTitle: { fontSize: 12, fontFamily: fonts.bold, color: theme.textMuted, marginBottom: 8 },
+  pendingSuggestionCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.card, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: theme.border, marginBottom: 6 },
+  pendingSugText: { fontSize: 13, fontFamily: fonts.bold, color: theme.text },
+  pendingSugSub: { fontSize: 11, fontFamily: fonts.regular, color: theme.textMuted, marginTop: 2 },
   btnVincular: { backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
-  btnVincularText: { color: 'white', fontSize: 12, fontWeight: 'bold' },
+  btnVincularText: { color: 'white', fontSize: 12, fontFamily: fonts.bold },
 
   // Condición tabs
   conditionTabs: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   conditionTab: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: theme.card,
     borderRadius: 14,
     padding: 12,
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#e2e8f0'
+    borderColor: theme.border
   },
-  conditionTabActiveCompleto: { borderColor: '#10b981', backgroundColor: '#f0fdf4' },
-  conditionTabActiveParcial: { borderColor: '#f59e0b', backgroundColor: '#fffbeb' },
-  conditionTabActiveExtra: { borderColor: '#8b5cf6', backgroundColor: '#f5f3ff' },
+  conditionTabActiveCompleto: { borderColor: '#10b981', backgroundColor: isDark ? '#064e3b' : '#f0fdf4' },
+  conditionTabActiveParcial: { borderColor: '#f59e0b', backgroundColor: isDark ? '#451a03' : '#fffbeb' },
+  conditionTabActiveExtra: { borderColor: '#8b5cf6', backgroundColor: isDark ? '#2e1065' : '#f5f3ff' },
   condIconWrap: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 6 },
-  condTabTitle: { fontSize: 13, fontWeight: '800', color: '#334155' },
-  condTabDesc: { fontSize: 10, color: '#64748b', marginTop: 2 },
+  condTabTitle: { fontSize: 13, fontFamily: fonts.extraBold, color: theme.text },
+  condTabDesc: { fontSize: 10, fontFamily: fonts.regular, color: theme.textMuted, marginTop: 2 },
 
   // Feedbacks de condición
   feedbackCompleto: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: isDark ? '#064e3b' : '#ecfdf5',
     padding: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: isDark ? '#047857' : '#a7f3d0',
     marginBottom: 16
   },
-  feedbackTitleCompleto: { fontSize: 13, fontWeight: '700', color: '#065f46' },
-  feedbackDescCompleto: { fontSize: 12, color: '#047857', marginTop: 2 },
+  feedbackTitleCompleto: { fontSize: 13, fontFamily: fonts.bold, color: isDark ? '#a7f3d0' : '#065f46' },
+  feedbackDescCompleto: { fontSize: 12, fontFamily: fonts.regular, color: isDark ? '#6ee7b7' : '#047857', marginTop: 2 },
 
   feedbackParcial: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    backgroundColor: '#fffbeb',
+    backgroundColor: isDark ? '#451a03' : '#fffbeb',
     padding: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#fde68a',
+    borderColor: isDark ? '#92400e' : '#fde68a',
     marginBottom: 16
   },
-  feedbackTitleParcial: { fontSize: 13, fontWeight: '700', color: '#92400e' },
-  feedbackDescParcial: { fontSize: 12, color: '#b45309', marginTop: 2 },
-  difBadgeParcial: { marginTop: 8, backgroundColor: '#fef3c7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, alignSelf: 'flex-start' },
-  difTextParcial: { fontSize: 12, fontWeight: '700', color: '#b45309' },
+  feedbackTitleParcial: { fontSize: 13, fontFamily: fonts.bold, color: isDark ? '#fde68a' : '#92400e' },
+  feedbackDescParcial: { fontSize: 12, fontFamily: fonts.regular, color: isDark ? '#fcd34d' : '#b45309', marginTop: 2 },
+  difBadgeParcial: { marginTop: 8, backgroundColor: isDark ? '#78350f' : '#fef3c7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, alignSelf: 'flex-start' },
+  difTextParcial: { fontSize: 12, fontFamily: fonts.bold, color: isDark ? '#fde68a' : '#b45309' },
 
   feedbackExtra: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    backgroundColor: '#f5f3ff',
+    backgroundColor: isDark ? '#2e1065' : '#f5f3ff',
     padding: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#ddd6fe',
+    borderColor: isDark ? '#5b21b6' : '#ddd6fe',
     marginBottom: 16
   },
-  feedbackTitleExtra: { fontSize: 13, fontWeight: '700', color: '#5b21b6' },
-  feedbackDescExtra: { fontSize: 12, color: '#6d28d9', marginTop: 2 },
-  difBadgeExtra: { marginTop: 8, backgroundColor: '#ede9fe', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, alignSelf: 'flex-start' },
-  difTextExtra: { fontSize: 12, fontWeight: '800', color: '#6d28d9' },
+  feedbackTitleExtra: { fontSize: 13, fontFamily: fonts.bold, color: isDark ? '#ddd6fe' : '#5b21b6' },
+  feedbackDescExtra: { fontSize: 12, fontFamily: fonts.regular, color: isDark ? '#c4b5fd' : '#6d28d9', marginTop: 2 },
+  difBadgeExtra: { marginTop: 8, backgroundColor: isDark ? '#4c1d95' : '#ede9fe', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, alignSelf: 'flex-start' },
+  difTextExtra: { fontSize: 12, fontFamily: fonts.extraBold, color: isDark ? '#e9d5ff' : '#6d28d9' },
 
-  motivoCard: { backgroundColor: '#ffffff', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
-  motivoLabel: { fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 },
-  motivoInput: { backgroundColor: '#f8fafc', padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1', fontSize: 14, color: '#0f172a' },
+  motivoCard: { backgroundColor: theme.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: theme.border, marginBottom: 16 },
+  motivoLabel: { fontSize: 12, fontFamily: fonts.bold, color: theme.text, marginBottom: 6 },
+  motivoInput: { backgroundColor: theme.surface, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: theme.border, fontSize: 14, fontFamily: fonts.regular, color: theme.text },
 
   cantidadesHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  autoBadge: { backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  autoBadgeText: { fontSize: 11, fontWeight: '700', color: '#15803d' },
+  autoBadge: { backgroundColor: isDark ? '#064e3b' : '#dcfce7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  autoBadgeText: { fontSize: 11, fontFamily: fonts.bold, color: isDark ? '#34d399' : '#15803d' },
 
-  card: { backgroundColor: '#ffffff', borderRadius: 18, padding: 18, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
+  card: { backgroundColor: theme.card, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: theme.border, marginBottom: 16 },
   beverageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   beverageInfo: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   iconBox: { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  beverageText: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
-  beverageSubtext: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  divider: { height: 1, backgroundColor: '#f1f5f9', marginVertical: 14 },
+  beverageText: { fontSize: 15, fontFamily: fonts.bold, color: theme.text },
+  beverageSubtext: { fontSize: 12, fontFamily: fonts.regular, color: theme.textMuted, marginTop: 2 },
+  divider: { height: 1, backgroundColor: theme.border, marginVertical: 14 },
 
   counter: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  counterBtn: { backgroundColor: '#f1f5f9', width: 36, height: 36, justifyContent: 'center', alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' },
-  counterText: { fontSize: 18, fontWeight: '700', color: '#334155' },
-  counterInput: { fontSize: 17, fontWeight: '800', color: '#0f172a', width: 45, textAlign: 'center', backgroundColor: '#f8fafc', paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1' },
+  counterBtn: { backgroundColor: theme.surface, width: 36, height: 36, justifyContent: 'center', alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: theme.border },
+  counterText: { fontSize: 18, fontFamily: fonts.bold, color: theme.text },
+  counterInput: { fontSize: 17, fontFamily: fonts.extraBold, color: theme.text, width: 45, textAlign: 'center', backgroundColor: theme.surface, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: theme.border },
 
-  quickPresetRow: { flexDirection: 'row', gap: 6, marginTop: 10, paddingLeft: 50 },
-  quickChip: { backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0' },
-  quickChipText: { fontSize: 11, fontWeight: '600', color: '#475569' },
-  quickChipReset: { backgroundColor: '#e0f2fe', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: '#bae6fd' },
-  quickChipResetText: { fontSize: 11, fontWeight: '700', color: '#0284c7' },
+  quickPresetRow: { flexDirection: 'row', gap: 6, marginTop: 10, paddingLeft: 50, flexWrap: 'wrap' },
+  quickChip: { backgroundColor: theme.surface, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: theme.border },
+  quickChipText: { fontSize: 11, fontFamily: fonts.semiBold, color: theme.textMuted },
+  quickChipReset: { backgroundColor: isDark ? '#0c4a6e' : '#e0f2fe', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: isDark ? '#0284c7' : '#bae6fd' },
+  quickChipResetText: { fontSize: 11, fontFamily: fonts.bold, color: isDark ? '#38bdf8' : '#0284c7' },
 
-  stockWarning: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, backgroundColor: '#fef2f2', padding: 8, borderRadius: 8 },
-  stockWarningText: { fontSize: 11, color: '#ef4444', fontWeight: '600' },
+  stockWarning: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, backgroundColor: isDark ? '#450a0a' : '#fef2f2', padding: 8, borderRadius: 8 },
+  stockWarningText: { fontSize: 11, color: '#ef4444', fontFamily: fonts.semiBold },
 
-  summaryCard: { backgroundColor: '#f8fafc', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
-  summaryTitle: { fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 8 },
+  summaryCard: { backgroundColor: theme.surface, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: theme.border, marginBottom: 16 },
+  summaryTitle: { fontSize: 13, fontFamily: fonts.bold, color: theme.text, marginBottom: 8 },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  summaryLabel: { fontSize: 12, color: '#64748b' },
-  summaryValue: { fontSize: 12, fontWeight: '600', color: '#0f172a' },
+  summaryLabel: { fontSize: 12, fontFamily: fonts.regular, color: theme.textMuted },
+  summaryValue: { fontSize: 12, fontFamily: fonts.semiBold, color: theme.text },
 
-  inputCard: { backgroundColor: '#ffffff', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
+  inputCard: { backgroundColor: theme.card, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 16 },
   inputGroup: { flexDirection: 'row', alignItems: 'center' },
-  input: { flex: 1, marginLeft: 12, fontSize: 14, color: '#0f172a' },
+  input: { flex: 1, marginLeft: 12, fontSize: 14, fontFamily: fonts.regular, color: theme.text },
 
-  imageOptionsBox: { backgroundColor: '#ffffff', borderRadius: 16, padding: 18, borderWidth: 1.5, borderColor: '#cbd5e1', borderStyle: 'dashed', marginBottom: 24, alignItems: 'center' },
-  imageOptionsHint: { fontSize: 14, fontWeight: '600', color: '#64748b', marginBottom: 14, textAlign: 'center' },
+  imageOptionsBox: { backgroundColor: theme.card, borderRadius: 16, padding: 18, borderWidth: 1.5, borderColor: theme.border, borderStyle: 'dashed', marginBottom: 24, alignItems: 'center' },
+  imageOptionsHint: { fontSize: 14, fontFamily: fonts.semiBold, color: theme.textMuted, marginBottom: 14, textAlign: 'center' },
   imageButtonsRow: { flexDirection: 'row', gap: 12, width: '100%' },
   btnOptionCamera: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 14, paddingHorizontal: 12, borderRadius: 14, gap: 8, elevation: 2, shadowColor: '#2563eb', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 4 },
-  btnOptionCameraText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
-  btnOptionGallery: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff', borderWidth: 1.5, borderColor: '#0f172a', paddingVertical: 14, paddingHorizontal: 12, borderRadius: 14, gap: 8, elevation: 1 },
-  btnOptionGalleryText: { color: '#0f172a', fontSize: 15, fontWeight: '700' },
-  imagePreviewWrapper: { backgroundColor: '#ffffff', borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 24, padding: 10 },
+  btnOptionCameraText: { color: '#ffffff', fontSize: 15, fontFamily: fonts.bold },
+  btnOptionGallery: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface, borderWidth: 1.5, borderColor: theme.border, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 14, gap: 8, elevation: 1 },
+  btnOptionGalleryText: { color: theme.text, fontSize: 15, fontFamily: fonts.bold },
+  imagePreviewWrapper: { backgroundColor: theme.card, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: theme.border, marginBottom: 24, padding: 10 },
   imagePreview: { width: '100%', height: 220, borderRadius: 12, resizeMode: 'cover' },
   imageActionsRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  btnActionSmall: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9', paddingVertical: 10, borderRadius: 10, gap: 6 },
-  btnActionSmallText: { fontSize: 13, fontWeight: '700', color: '#334155' },
-  btnDelete: { flex: 0.35, backgroundColor: '#fee2e2' },
+  btnActionSmall: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface, paddingVertical: 10, borderRadius: 10, gap: 6 },
+  btnActionSmallText: { fontSize: 13, fontFamily: fonts.bold, color: theme.text },
+  btnDelete: { flex: 0.35, backgroundColor: isDark ? '#450a0a' : '#fee2e2' },
 
   submitButton: { backgroundColor: '#10b981', flexDirection: 'row', padding: 16, borderRadius: 14, justifyContent: 'center', alignItems: 'center', gap: 10, shadowColor: '#10b981', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 3 },
   submitButtonDisabled: { backgroundColor: '#94a3b8', shadowOpacity: 0 },
-  submitButtonText: { color: 'white', fontSize: 16, fontWeight: '800' },
+  submitButtonText: { color: 'white', fontSize: 16, fontFamily: fonts.extraBold },
 
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: 'white', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '80%' },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', color: '#0f172a', marginBottom: 16 },
-  sedeOption: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  sedeOptionText: { marginLeft: 14, fontSize: 15, color: '#334155', fontWeight: '500' },
-  cancelBtn: { marginTop: 16, padding: 14, backgroundColor: '#f1f5f9', borderRadius: 12, alignItems: 'center' },
-  cancelBtnText: { color: '#64748b', fontWeight: 'bold', fontSize: 15 }
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: theme.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '80%', borderTopWidth: 1, borderColor: theme.border },
+  modalTitle: { fontSize: 18, fontFamily: fonts.bold, color: theme.text, marginBottom: 16 },
+  sedeOption: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: theme.border },
+  sedeOptionText: { marginLeft: 14, fontSize: 15, color: theme.text, fontFamily: fonts.medium },
+  cancelBtn: { marginTop: 16, padding: 14, backgroundColor: theme.surface, borderRadius: 12, alignItems: 'center' },
+  cancelBtnText: { color: theme.textMuted, fontFamily: fonts.bold, fontSize: 15 }
 });

@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  Alert,
   Modal,
   ActivityIndicator,
 } from 'react-native';
@@ -21,6 +20,7 @@ import {
 } from 'lucide-react-native';
 import { VentaEntrada } from '../../../types/entradas';
 import { fonts } from '../../../theme';
+import { appAlert } from '../../../lib/alert';
 
 interface AuditoriaVentasProps {
   ventas: VentaEntrada[];
@@ -78,7 +78,7 @@ export default function AuditoriaVentas({
       );
       setVentaParaAnular(null);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'No se pudo anular la venta.');
+      appAlert('Error', err.message || 'No se pudo anular la venta.');
     } finally {
       setAnulando(false);
     }

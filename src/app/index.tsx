@@ -1,24 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  TouchableOpacity, 
-  ActivityIndicator, 
-  Alert, 
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
   TextInput,
   Image,
   Animated,
   Keyboard,
   Platform,
   TouchableWithoutFeedback,
-  KeyboardAvoidingView
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { User, Lock, Eye, EyeOff } from 'lucide-react-native';
+import { appAlert } from '../lib/alert';
 
 export default function LoginScreen() {
   const [username, setUsername] = useState('');
@@ -88,7 +88,7 @@ export default function LoginScreen() {
     const cleanPassword = password.trim();
 
     if (!cleanUsername || !cleanPassword) {
-      return Alert.alert('Aviso', 'Ingresa tu usuario y contraseña');
+      return appAlert('Aviso', 'Ingresa tu usuario y contraseña');
     }
 
     setLoggingIn(true);
@@ -102,12 +102,12 @@ export default function LoginScreen() {
 
       if (error) {
         setLoggingIn(false);
-        return Alert.alert('Error de Conexión', 'No se pudo conectar con el servidor. Revisa tu conexión a internet.');
+        return appAlert('Error de Conexión', 'No se pudo conectar con el servidor. Revisa tu conexión a internet.');
       }
 
       if (!usuario) {
         setLoggingIn(false);
-        return Alert.alert(
+        return appAlert(
           'Usuario No Encontrado',
           `No existe ninguna cuenta registrada con el usuario "${cleanUsername}".\n\nVerifica la ortografía o consulta al Administrador.`
         );
@@ -120,7 +120,7 @@ export default function LoginScreen() {
 
       if (!matchExact && !matchTrim && !matchLower) {
         setLoggingIn(false);
-        return Alert.alert(
+        return appAlert(
           'Contraseña Incorrecta',
           `La contraseña no es correcta para el usuario @${usuario.username}.\n\nSi no recuerdas la contraseña de @${usuario.username}, el Administrador puede verla o cambiarla desde el panel "Cuentas y Accesos".`
         );
@@ -144,7 +144,7 @@ export default function LoginScreen() {
       }
 
     } catch {
-      Alert.alert('Error', 'Hubo un problema al iniciar sesión');
+      appAlert('Error', 'Hubo un problema al iniciar sesión');
     } finally {
       setLoggingIn(false);
     }

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DollarSign, Smartphone, Droplets, Zap, CalendarDays, Download } from 'lucide-react-native';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
+import { downloadCsvFile } from '../lib/csvExport';
+import { appAlert } from '../lib/alert';
+import { useAppTheme } from '../context/ThemeContext';
+import { fonts } from '../theme';
 
 type Resumen = {
   total: number;
@@ -18,6 +20,7 @@ type Resumen = {
 };
 
 export default function SummaryScreen() {
+  const { theme, isDark } = useAppTheme();
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [loading, setLoading] = useState(true);
   const [fechas] = useState<Date[]>(() => {
@@ -71,7 +74,7 @@ export default function SummaryScreen() {
 
       setResumen(res);
     } catch {
-      Alert.alert('Error', 'No se pudo cargar el resumen');
+      appAlert('Error', 'No se pudo cargar el resumen');
     } finally {
       setLoading(false);
     }
@@ -103,43 +106,49 @@ export default function SummaryScreen() {
         .order('fecha', { ascending: true });
 
       if (error) throw error;
-      if (!data || data.length === 0) return Alert.alert('Aviso', 'No hay datos para exportar.');
+      if (!data || data.length === 0) return appAlert('Aviso', 'No hay datos para exportar.');
 
       // Crear CSV
+      const escapeCsv = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       let csvString = 'Fecha,Hora,Metodo de Pago,Vendedor,Estado,Monto,Agua (Unidades),Gatorade (Unidades)\n';
       
       data.forEach(v => {
         const d = new Date(v.fecha);
         const fechaFormat = d.toLocaleDateString();
         const horaFormat = d.toLocaleTimeString();
-        csvString += `${fechaFormat},${horaFormat},${v.metodo_pago},${v.vendedor},${v.estado},${v.monto},${v.agua_vendida},${v.gatorade_vendida}\n`;
+        csvString += [
+          escapeCsv(fechaFormat),
+          escapeCsv(horaFormat),
+          escapeCsv(v.metodo_pago),
+          escapeCsv(v.vendedor),
+          escapeCsv(v.estado),
+          escapeCsv(v.monto),
+          escapeCsv(v.agua_vendida),
+          escapeCsv(v.gatorade_vendida),
+        ].join(',') + '\n';
       });
 
       const fileName = `Reporte_Ventas_${Date.now()}.csv`;
-      const fileUri = `${FileSystem.documentDirectory}${fileName}`;
-      
-      await FileSystem.writeAsStringAsync(fileUri, csvString, { encoding: FileSystem.EncodingType.UTF8 });
-      
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(fileUri, { mimeType: 'text/csv', dialogTitle: 'Exportar Reporte' });
-      } else {
-        Alert.alert('Error', 'Compartir archivos no está disponible en este dispositivo');
-      }
-    } catch (e: any) {
-      Alert.alert('Error', 'No se pudo generar el reporte.');
+      await downloadCsvFile(fileName, csvString, 'Exportar Reporte');
+    } catch {
+      appAlert('Error', 'No se pudo generar el reporte.');
     } finally {
       setExporting(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>Resumen de Caja</Text>
-          <Text style={styles.subtitle}>Selecciona un día para ver los ingresos</Text>
+          <Text style={[styles.title, { color: theme.text }]}>Resumen de Caja</Text>
+          <Text style={[styles.subtitle, { color: theme.textMuted }]}>Selecciona un día para ver los ingresos</Text>
         </View>
-        <TouchableOpacity style={styles.exportBtn} onPress={exportCSV} disabled={exporting}>
+        <TouchableOpacity
+          style={[styles.exportBtn, { backgroundColor: isDark ? '#064e3b' : '#ecfdf5', borderColor: isDark ? '#047857' : '#d1fae5' }]}
+          onPress={exportCSV}
+          disabled={exporting}
+        >
           {exporting ? <ActivityIndicator color="#10b981" /> : <Download color="#10b981" size={24} />}
         </TouchableOpacity>
       </View>
@@ -151,11 +160,15 @@ export default function SummaryScreen() {
             return (
               <TouchableOpacity
                 key={idx}
-                style={[styles.dateBtn, isSelected && styles.dateBtnActive]}
+                style={[
+                  styles.dateBtn,
+                  { backgroundColor: theme.card, borderColor: theme.border },
+                  isSelected && styles.dateBtnActive,
+                ]}
                 onPress={() => fetchSummary(fecha)}
               >
-                <CalendarDays color={isSelected ? "white" : "#64748b"} size={20} />
-                <Text style={[styles.dateText, isSelected && styles.dateTextActive]}>
+                <CalendarDays color={isSelected ? 'white' : theme.textMuted} size={20} />
+                <Text style={[styles.dateText, { color: theme.textMuted }, isSelected && styles.dateTextActive]}>
                   {idx === 0 ? 'Hoy' : formatearFecha(fecha)}
                 </Text>
               </TouchableOpacity>
@@ -166,62 +179,62 @@ export default function SummaryScreen() {
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#2563eb" />
+          <ActivityIndicator size="large" color={theme.primary} />
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.totalCard}>
-            <View style={styles.totalIconBox}>
+          <View style={[styles.totalCard, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
+            <View style={[styles.totalIconBox, { backgroundColor: isDark ? '#1e3a8a33' : '#eff6ff' }]}>
               <DollarSign color="#2563eb" size={32} />
             </View>
-            <Text style={styles.totalLabel}>Ingresos del Día</Text>
-            <Text style={styles.totalAmount}>S/ {resumen?.total.toFixed(2)}</Text>
+            <Text style={[styles.totalLabel, { color: theme.textMuted }]}>Ingresos del Día</Text>
+            <Text style={[styles.totalAmount, { color: theme.text }]}>S/ {resumen?.total.toFixed(2)}</Text>
           </View>
 
-          <Text style={styles.sectionTitle}>Por Método de Pago</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Por Método de Pago</Text>
           
           <View style={styles.statsGrid}>
-            <View style={styles.statCard}>
+            <View style={[styles.statCard, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
               <View style={[styles.statIcon, { backgroundColor: '#7e22ce' }]}><Smartphone color="white" size={20}/></View>
-              <Text style={styles.statLabel}>Yape</Text>
-              <Text style={styles.statValue}>S/ {resumen?.yape.toFixed(2)}</Text>
+              <Text style={[styles.statLabel, { color: theme.textMuted }]}>Yape</Text>
+              <Text style={[styles.statValue, { color: theme.text }]}>S/ {resumen?.yape.toFixed(2)}</Text>
             </View>
             
-            <View style={styles.statCard}>
+            <View style={[styles.statCard, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
               <View style={[styles.statIcon, { backgroundColor: '#0ea5e9' }]}><Smartphone color="white" size={20}/></View>
-              <Text style={styles.statLabel}>Plin</Text>
-              <Text style={styles.statValue}>S/ {resumen?.plin.toFixed(2)}</Text>
+              <Text style={[styles.statLabel, { color: theme.textMuted }]}>Plin</Text>
+              <Text style={[styles.statValue, { color: theme.text }]}>S/ {resumen?.plin.toFixed(2)}</Text>
             </View>
 
-            <View style={styles.statCard}>
+            <View style={[styles.statCard, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
               <View style={[styles.statIcon, { backgroundColor: '#10b981' }]}><Smartphone color="white" size={20}/></View>
-              <Text style={styles.statLabel}>Transf.</Text>
-              <Text style={styles.statValue}>S/ {resumen?.transferencia.toFixed(2)}</Text>
+              <Text style={[styles.statLabel, { color: theme.textMuted }]}>Transf.</Text>
+              <Text style={[styles.statValue, { color: theme.text }]}>S/ {resumen?.transferencia.toFixed(2)}</Text>
             </View>
             
-            <View style={styles.statCard}>
+            <View style={[styles.statCard, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
               <View style={[styles.statIcon, { backgroundColor: '#f59e0b' }]}><DollarSign color="white" size={20}/></View>
-              <Text style={styles.statLabel}>Efectivo</Text>
-              <Text style={styles.statValue}>S/ {resumen?.efectivo.toFixed(2)}</Text>
+              <Text style={[styles.statLabel, { color: theme.textMuted }]}>Efectivo</Text>
+              <Text style={[styles.statValue, { color: theme.text }]}>S/ {resumen?.efectivo.toFixed(2)}</Text>
             </View>
           </View>
 
-          <Text style={styles.sectionTitle}>Bebidas Vendidas</Text>
-          <View style={styles.drinksContainer}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Bebidas Vendidas</Text>
+          <View style={[styles.drinksContainer, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
             <View style={styles.drinkRow}>
               <View style={styles.drinkInfo}>
-                <View style={[styles.drinkIcon, { backgroundColor: '#e0f2fe' }]}><Droplets color="#0ea5e9" size={24}/></View>
-                <Text style={styles.drinkName}>Agua Mineral</Text>
+                <View style={[styles.drinkIcon, { backgroundColor: isDark ? '#0c4a6e' : '#e0f2fe' }]}><Droplets color="#0ea5e9" size={24}/></View>
+                <Text style={[styles.drinkName, { color: theme.text }]}>Agua Mineral</Text>
               </View>
-              <Text style={styles.drinkValue}>{resumen?.agua} un.</Text>
+              <Text style={[styles.drinkValue, { color: theme.text }]}>{resumen?.agua} un.</Text>
             </View>
-            <View style={styles.drinkDivider} />
+            <View style={[styles.drinkDivider, { backgroundColor: theme.border }]} />
             <View style={styles.drinkRow}>
               <View style={styles.drinkInfo}>
-                <View style={[styles.drinkIcon, { backgroundColor: '#fef3c7' }]}><Zap color="#d97706" size={24}/></View>
-                <Text style={styles.drinkName}>Gatorade</Text>
+                <View style={[styles.drinkIcon, { backgroundColor: isDark ? '#451a03' : '#fef3c7' }]}><Zap color="#d97706" size={24}/></View>
+                <Text style={[styles.drinkName, { color: theme.text }]}>Gatorade</Text>
               </View>
-              <Text style={styles.drinkValue}>{resumen?.gatorade} un.</Text>
+              <Text style={[styles.drinkValue, { color: theme.text }]}>{resumen?.gatorade} un.</Text>
             </View>
           </View>
         </ScrollView>
@@ -233,15 +246,15 @@ export default function SummaryScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
   header: { padding: 20, paddingBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 28, fontWeight: '800', color: '#0f172a' },
-  subtitle: { fontSize: 15, color: '#64748b', marginTop: 5 },
+  title: { fontSize: 28, fontFamily: fonts.extraBold, color: '#0f172a' },
+  subtitle: { fontSize: 15, fontFamily: fonts.regular, color: '#64748b', marginTop: 5 },
   exportBtn: { backgroundColor: '#ecfdf5', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#d1fae5' },
   
   dateSelectorContainer: { height: 60, marginBottom: 10 },
   dateSelector: { paddingHorizontal: 20, alignItems: 'center', gap: 10 },
   dateBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, height: 45, borderRadius: 12, backgroundColor: 'white', borderWidth: 1, borderColor: '#e2e8f0', gap: 8 },
   dateBtnActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  dateText: { color: '#64748b', fontWeight: '600', textTransform: 'capitalize' },
+  dateText: { color: '#64748b', fontFamily: fonts.semiBold, textTransform: 'capitalize' },
   dateTextActive: { color: 'white' },
   
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
@@ -249,22 +262,22 @@ const styles = StyleSheet.create({
   
   totalCard: { backgroundColor: '#ffffff', borderRadius: 24, padding: 25, alignItems: 'center', shadowColor: '#64748b', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, marginBottom: 30 },
   totalIconBox: { backgroundColor: '#eff6ff', padding: 15, borderRadius: 50, marginBottom: 15 },
-  totalLabel: { fontSize: 16, color: '#64748b', fontWeight: '600', marginBottom: 5 },
-  totalAmount: { fontSize: 40, fontWeight: '900', color: '#0f172a' },
+  totalLabel: { fontSize: 16, color: '#64748b', fontFamily: fonts.semiBold, marginBottom: 5 },
+  totalAmount: { fontSize: 40, fontFamily: fonts.extraBold, color: '#0f172a' },
   
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: '#334155', marginBottom: 15 },
+  sectionTitle: { fontSize: 18, fontFamily: fonts.bold, color: '#334155', marginBottom: 15 },
   
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 15, marginBottom: 30 },
   statCard: { flex: 1, minWidth: '45%', backgroundColor: 'white', padding: 20, borderRadius: 20, shadowColor: '#64748b', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
   statIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginBottom: 15 },
-  statLabel: { fontSize: 14, color: '#64748b', fontWeight: '600', marginBottom: 5 },
-  statValue: { fontSize: 22, fontWeight: '800', color: '#0f172a' },
+  statLabel: { fontSize: 14, color: '#64748b', fontFamily: fonts.semiBold, marginBottom: 5 },
+  statValue: { fontSize: 22, fontFamily: fonts.extraBold, color: '#0f172a' },
   
   drinksContainer: { backgroundColor: 'white', borderRadius: 20, padding: 20, shadowColor: '#64748b', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
   drinkRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   drinkInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   drinkIcon: { width: 45, height: 45, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  drinkName: { fontSize: 16, fontWeight: '600', color: '#334155' },
-  drinkValue: { fontSize: 20, fontWeight: '800', color: '#0f172a' },
+  drinkName: { fontSize: 16, fontFamily: fonts.semiBold, color: '#334155' },
+  drinkValue: { fontSize: 20, fontFamily: fonts.extraBold, color: '#0f172a' },
   drinkDivider: { height: 1, backgroundColor: '#f1f5f9', marginVertical: 15 }
 });

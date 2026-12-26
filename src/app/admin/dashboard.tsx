@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Modal, TextInput, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LogOut, Users, MapPin, DollarSign, TrendingUp, AlertTriangle, Truck, Building2, Inbox, Tag, Download, Ticket, Plus, X, Presentation, Settings, Boxes, ChevronRight, UserPlus } from 'lucide-react-native';
-import { confirmAndLogout } from '../../lib/auth';
+import { confirmAndLogout, useRequireRole } from '../../lib/auth';
 import { useAppTheme } from '../../context/ThemeContext';
 import ModalAjustes from '../../components/ModalAjustes';
+import { appAlert } from '../../lib/alert';
 
 type SedeGlobal = {
   id: number;
@@ -16,6 +17,7 @@ type SedeGlobal = {
 };
 
 export default function AdminDashboard() {
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN'], 'Esta pantalla es exclusiva para el Administrador / Creador.');
   const { theme, isDark } = useAppTheme();
   const [modalAjustesVisible, setModalAjustesVisible] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -71,7 +73,7 @@ export default function AdminDashboard() {
       setIngresosGlobales(globalTotal);
 
     } catch (e) {
-      Alert.alert('Error', 'No se pudo cargar el dashboard de administrador.');
+      appAlert('Error', 'No se pudo cargar el dashboard de administrador.');
     } finally {
       setLoading(false);
     }
@@ -79,7 +81,7 @@ export default function AdminDashboard() {
 
   const handleGuardarSede = async () => {
     if (!nuevaSedeNombre.trim()) {
-      return Alert.alert('Aviso', 'Ingresa el nombre de la sede o colegio');
+      return appAlert('Aviso', 'Ingresa el nombre de la sede o colegio');
     }
 
     setCreandoSede(true);
@@ -96,20 +98,29 @@ export default function AdminDashboard() {
       if (sedeError) throw sedeError;
 
       if (sedeCreada) {
-        await supabase.from('inventario_bebidas').insert([{
-          sede_id: sedeCreada.id,
-          agua_cantidad: 0,
-          gatorade_cantidad: 0
-        }]);
+        // Verificar si el trigger de BD ya creó la fila de inventario para evitar 409 Conflict
+        const { data: existeInv } = await supabase
+          .from('inventario_bebidas')
+          .select('id')
+          .eq('sede_id', sedeCreada.id)
+          .maybeSingle();
+
+        if (!existeInv) {
+          await supabase.from('inventario_bebidas').insert([{
+            sede_id: sedeCreada.id,
+            agua_cantidad: 0,
+            gatorade_cantidad: 0
+          }]);
+        }
       }
 
-      Alert.alert('Éxito', `Sede "${nuevaSedeNombre.trim()}" agregada correctamente.`);
+      appAlert('Éxito', `Sede "${nuevaSedeNombre.trim()}" agregada correctamente.`);
       setNuevaSedeNombre('');
       setNuevaSedePin('1234');
       setModalSedeVisible(false);
       loadData();
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'No se pudo agregar la sede');
+      appAlert('Error', e.message || 'No se pudo agregar la sede');
     } finally {
       setCreandoSede(false);
     }
@@ -130,12 +141,16 @@ export default function AdminDashboard() {
   const isWide = width >= 1100;
   const sedesActivasCount = sedesData.filter(s => s.total_dia > 0).length;
 
-  if (loading) {
+  if (authorized === null || loading) {
     return (
       <View style={[styles.center, { backgroundColor: theme.background }]}>
         <ActivityIndicator size="large" color="#2563eb" />
       </View>
     );
+  }
+
+  if (!authorized) {
+    return null;
   }
 
   return (

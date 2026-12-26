@@ -1,11 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { supabase } from '../lib/supabase';
+import {
+  supabase,
+  isModalidadSchemaSupported,
+  markModalidadSchemaSupported,
+  isMissingModalidadColumnError,
+} from '../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MapPin, ChevronRight, LogOut, User, Sun, Zap } from 'lucide-react-native';
 import { confirmAndLogout } from '../lib/auth';
+import { appAlert } from '../lib/alert';
 
 type Sede = {
   id: number;
@@ -38,27 +44,35 @@ export default function SellerSedesScreen() {
 
       // 1. Intentar consultar sedes asignadas con modalidad
       let sedesAsignadas: Sede[] = [];
-      try {
-        const { data: usData, error: usErr } = await supabase
-          .from('usuario_sedes')
-          .select('modalidad, sedes (id, nombre)')
-          .eq('usuario_id', usuarioId);
+      let loadedWithModalidad = false;
+      if (isModalidadSchemaSupported()) {
+        try {
+          const { data: usData, error: usErr } = await supabase
+            .from('usuario_sedes')
+            .select('modalidad, sedes (id, nombre)')
+            .eq('usuario_id', usuarioId);
 
-        if (!usErr && usData) {
-          sedesAsignadas = usData
-            .map((item: any) => ({
-              id: item.sedes?.id,
-              nombre: item.sedes?.nombre,
-              modalidad: (item.modalidad as 'INMEDIATO' | 'VERANO') || 'INMEDIATO',
-            }))
-            .filter((s: any) => s.id && s.nombre);
+          if (usErr) {
+            if (isMissingModalidadColumnError(usErr)) {
+              markModalidadSchemaSupported(false);
+            }
+          } else if (usData) {
+            loadedWithModalidad = true;
+            sedesAsignadas = usData
+              .map((item: any) => ({
+                id: item.sedes?.id,
+                nombre: item.sedes?.nombre,
+                modalidad: (item.modalidad as 'INMEDIATO' | 'VERANO') || 'INMEDIATO',
+              }))
+              .filter((s: any) => s.id && s.nombre);
+          }
+        } catch (e) {
+          console.warn('Consulta avanzada de sedes falló, usando fallback:', e);
         }
-      } catch (e) {
-        console.warn('Consulta avanzada de sedes falló, usando fallback:', e);
       }
 
       // 2. Si no obtuvo con modalidad, consultar estructura base
-      if (sedesAsignadas.length === 0) {
+      if (!loadedWithModalidad) {
         const { data, error } = await supabase
           .from('usuario_sedes')
           .select('sedes (id, nombre)')
@@ -104,7 +118,7 @@ export default function SellerSedesScreen() {
       setSedes(sedesAsignadas);
     } catch (error) {
       console.error('Error cargando sedes asignadas:', error);
-      Alert.alert('Error', 'No se pudieron cargar tus sedes asignadas.');
+      appAlert('Error', 'No se pudieron cargar tus sedes asignadas.');
     } finally {
       setLoading(false);
     }

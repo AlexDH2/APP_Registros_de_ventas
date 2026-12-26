@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
   useWindowDimensions,
   Modal,
   ScrollView,
@@ -46,6 +45,7 @@ import AnimatedButton from '../AnimatedButton';
 import ComprobantePicker from './ComprobantePicker';
 import QrScannerModal from './QrScannerModal';
 import { buscarPreRegistroPorCodigo, buscarPreRegistrosPorDniONombre } from '../../lib/entradasService';
+import { appAlert } from '../../lib/alert';
 
 interface BoleteriaFormProps {
   evento: Evento;
@@ -99,7 +99,7 @@ export default function BoleteriaForm({
   const handleBuscarPreRegistro = async (codigoOpcional?: string) => {
     const term = (codigoOpcional !== undefined ? codigoOpcional : codigoBusqueda).trim();
     if (!term) {
-      Alert.alert('Ingresa un Código', 'Escribe el código (ej. CCL-1001 o 1001) o el DNI del comprador.');
+      appAlert('Ingresa un Código', 'Escribe el código (ej. CCL-1001 o 1001) o el DNI del comprador.');
       return;
     }
 
@@ -107,7 +107,7 @@ export default function BoleteriaForm({
     try {
       const reg = await buscarPreRegistroPorCodigo(term, evento.id);
       if (!reg) {
-        Alert.alert(
+        appAlert(
           'No encontrado',
           `No se encontró ningún pre-registro con "${term}". Verifica que el padre haya completado el formulario en la web.`
         );
@@ -115,7 +115,7 @@ export default function BoleteriaForm({
       }
 
       if (reg.estado === 'COBRADO') {
-        Alert.alert(
+        appAlert(
           'Código Ya Cobrado',
           `El código ${reg.codigo} ya fue canjeado previamente${reg.atendido_por ? ' por ' + reg.atendido_por : ''}${reg.fecha_cobro ? ' el ' + new Date(reg.fecha_cobro).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}. No puede cobrarse dos veces.`
         );
@@ -140,12 +140,12 @@ export default function BoleteriaForm({
         setAsistentes(list);
       }
 
-      Alert.alert(
+      appAlert(
         '¡Pre-Registro Encontrado!',
         `Código: ${reg.codigo}\nComprador: ${reg.nombre_titular}\nEntradas: ${reg.cantidad}\nTotal a Cobrar: S/ ${reg.monto_total.toFixed(2)}`
       );
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Error al buscar pre-registro.');
+      appAlert('Error', err?.message || 'Error al buscar pre-registro.');
     } finally {
       setBuscandoCodigo(false);
     }
@@ -171,7 +171,7 @@ export default function BoleteriaForm({
   const handleBuscarPorDniModal = async () => {
     const term = dniBusquedaModal.trim();
     if (!term) {
-      Alert.alert('Ingresa un dato', 'Escribe el número de DNI o apellido del comprador.');
+      appAlert('Ingresa un dato', 'Escribe el número de DNI o apellido del comprador.');
       return;
     }
     setBuscandoDniModal(true);
@@ -180,7 +180,7 @@ export default function BoleteriaForm({
       const res = await buscarPreRegistrosPorDniONombre(term, evento.id);
       setResultadosModal(res);
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Error al buscar pre-registros.');
+      appAlert('Error', e?.message || 'Error al buscar pre-registros.');
     } finally {
       setBuscandoDniModal(false);
     }
@@ -188,7 +188,7 @@ export default function BoleteriaForm({
 
   const handleSeleccionarPreRegistro = (reg: PreRegistroEntrada) => {
     if (reg.estado === 'COBRADO') {
-      Alert.alert(
+      appAlert(
         'Pase Ya Cobrado',
         `El pase ${reg.codigo} ya fue canjeado${reg.atendido_por ? ' por ' + reg.atendido_por : ''}${reg.fecha_cobro ? ' el ' + new Date(reg.fecha_cobro).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}. No puede cobrarse nuevamente.`
       );
@@ -214,7 +214,7 @@ export default function BoleteriaForm({
     }
 
     setModalRecuperarVisible(false);
-    Alert.alert(
+    appAlert(
       '¡Pase Recuperado!',
       `Se cargó el pase ${reg.codigo} de ${reg.nombre_titular} (${reg.cantidad} ${reg.cantidad === 1 ? 'entrada' : 'entradas'} por S/ ${reg.monto_total.toFixed(2)}). Listo para cobrar.`
     );
@@ -222,7 +222,7 @@ export default function BoleteriaForm({
 
   const handleIncrement = () => {
     if (evento.aforo_maximo && cantidad >= 50) {
-      Alert.alert('Límite por compra', 'Máximo 50 entradas por transacción.');
+      appAlert('Límite por compra', 'Máximo 50 entradas por transacción.');
       return;
     }
     setCantidad((prev) => {
@@ -262,7 +262,7 @@ export default function BoleteriaForm({
   const handleCopiarDatosTitular = () => {
     const titular = asistentes[0];
     if (!titular || (!titular.nombre?.trim() && !titular.dni?.trim())) {
-      Alert.alert('Aviso', 'Ingresa primero el nombre o DNI del Ticket #1 (Titular).');
+      appAlert('Aviso', 'Ingresa primero el nombre o DNI del Ticket #1 (Titular).');
       return;
     }
     setAsistentes((prev) => {
@@ -284,13 +284,13 @@ export default function BoleteriaForm({
     if (procesando) return;
 
     if (cantidad <= 0) {
-      Alert.alert('Validación', 'La cantidad de entradas debe ser al menos 1.');
+      appAlert('Validación', 'La cantidad de entradas debe ser al menos 1.');
       return;
     }
 
     if (metodoPago === 'Efectivo' && montoRecibido.trim()) {
       if (recibidoNum < total) {
-        Alert.alert(
+        appAlert(
           'Monto insuficiente',
           `El monto recibido (S/ ${recibidoNum.toFixed(2)}) es menor que el total a pagar (S/ ${total.toFixed(2)}).`
         );

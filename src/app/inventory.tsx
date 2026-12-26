@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PackagePlus, Droplets, Zap, ShieldAlert, ArrowRight, PackageCheck } from 'lucide-react-native';
+import { appAlert } from '../lib/alert';
+import { useAppTheme } from '../context/ThemeContext';
+import { fonts } from '../theme';
 
 type Inventario = {
   id: number;
@@ -14,6 +17,7 @@ type Inventario = {
 };
 
 export default function InventoryScreen() {
+  const { theme, isDark } = useAppTheme();
   const [inventario, setInventario] = useState<Inventario | null>(null);
   const [loading, setLoading] = useState(true);
   const [isCreador, setIsCreador] = useState(false);
@@ -26,7 +30,7 @@ export default function InventoryScreen() {
     setIsCreador(savedRol === 'CREADOR' || savedRol === 'ADMIN');
 
     if (!savedSedeId) {
-      Alert.alert('Error', 'No hay sede seleccionada');
+      appAlert('Error', 'No hay sede seleccionada');
       setLoading(false);
       return;
     }
@@ -36,10 +40,10 @@ export default function InventoryScreen() {
       .from('inventario_bebidas')
       .select('*')
       .eq('sede_id', id)
-      .single();
+      .maybeSingle();
 
     if (error && error.code !== 'PGRST116') {
-      Alert.alert('Error', 'No se pudo cargar el inventario');
+      appAlert('Error', 'No se pudo cargar el inventario');
     } else if (data) {
       setInventario(data);
     } else {
@@ -63,7 +67,7 @@ export default function InventoryScreen() {
   const agregarStock = (tipo: 'agua' | 'gatorade', cantidad: number) => {
     if (!inventario) return;
 
-    Alert.alert(
+    appAlert(
       'Confirmar Ajuste Manual',
       `¿Seguro que deseas modificar manualmente el stock de ${tipo === 'agua' ? 'Agua' : 'Gatorade'} en ${cantidad > 0 ? '+' + cantidad : cantidad} botellas?`,
       [
@@ -82,7 +86,7 @@ export default function InventoryScreen() {
               .single();
 
             if (error) {
-              Alert.alert('Error', 'No se pudo actualizar el stock');
+              appAlert('Error', 'No se pudo actualizar el stock');
             } else if (data) {
               setInventario(data);
             }
@@ -93,16 +97,16 @@ export default function InventoryScreen() {
   };
 
   const getStockStatus = (qty: number) => {
-    if (qty <= 0) return { label: 'Agotado', bg: '#fee2e2', text: '#ef4444' };
-    if (qty < 5) return { label: 'Stock Crítico', bg: '#fef3c7', text: '#d97706' };
-    if (qty < 12) return { label: 'Stock Moderado', bg: '#e0f2fe', text: '#0284c7' };
-    return { label: 'Stock Óptimo', bg: '#dcfce7', text: '#15803d' };
+    if (qty <= 0) return { label: 'Agotado', bg: isDark ? '#450a0a' : '#fee2e2', text: isDark ? '#fca5a5' : '#ef4444' };
+    if (qty < 5) return { label: 'Stock Crítico', bg: isDark ? '#451a03' : '#fef3c7', text: isDark ? '#fbbf24' : '#d97706' };
+    if (qty < 12) return { label: 'Stock Moderado', bg: isDark ? '#0c4a6e' : '#e0f2fe', text: isDark ? '#38bdf8' : '#0284c7' };
+    return { label: 'Stock Óptimo', bg: isDark ? '#064e3b' : '#dcfce7', text: isDark ? '#34d399' : '#15803d' };
   };
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#2563eb" />
+      <View style={[styles.center, { backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -111,37 +115,37 @@ export default function InventoryScreen() {
   const gatoradeStatus = getStockStatus(inventario?.gatorade_cantidad || 0);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.title}>Inventario de Sede</Text>
-        <Text style={styles.subtitle}>Stock oficial verificado en tiempo real.</Text>
+        <Text style={[styles.title, { color: theme.text }]}>Inventario de Sede</Text>
+        <Text style={[styles.subtitle, { color: theme.textMuted }]}>Stock oficial verificado en tiempo real.</Text>
 
         {/* Tarjeta Agua */}
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
           <View style={styles.cardHeader}>
-            <View style={[styles.iconBox, { backgroundColor: '#e0f2fe' }]}>
+            <View style={[styles.iconBox, { backgroundColor: isDark ? '#0c4a6e' : '#e0f2fe' }]}>
               <Droplets color="#0ea5e9" size={28} />
             </View>
             <View style={styles.cardInfo}>
               <View style={styles.itemTitleRow}>
-                <Text style={styles.itemName}>Agua Mineral</Text>
+                <Text style={[styles.itemName, { color: theme.text }]}>Agua Mineral</Text>
                 <View style={[styles.statusBadge, { backgroundColor: aguaStatus.bg }]}>
                   <Text style={[styles.statusBadgeText, { color: aguaStatus.text }]}>{aguaStatus.label}</Text>
                 </View>
               </View>
-              <Text style={styles.itemStock}>
-                {inventario?.agua_cantidad || 0} <Text style={styles.itemUnit}>unidades</Text>
+              <Text style={[styles.itemStock, { color: theme.text }]}>
+                {inventario?.agua_cantidad || 0} <Text style={[styles.itemUnit, { color: theme.textMuted }]}>unidades</Text>
               </Text>
             </View>
           </View>
 
           {isCreador && mostrarAjusteAdmin && (
-            <View style={styles.adminActionsRow}>
-              <TouchableOpacity style={[styles.adminBtn, { backgroundColor: '#fee2e2' }]} onPress={() => agregarStock('agua', -1)}>
-                <Text style={[styles.adminBtnText, { color: '#ef4444' }]}>-1</Text>
+            <View style={[styles.adminActionsRow, { borderTopColor: theme.border }]}>
+              <TouchableOpacity style={[styles.adminBtn, { backgroundColor: isDark ? '#450a0a' : '#fee2e2' }]} onPress={() => agregarStock('agua', -1)}>
+                <Text style={[styles.adminBtnText, { color: isDark ? '#fca5a5' : '#ef4444' }]}>-1</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.adminBtn, { backgroundColor: '#e0f2fe' }]} onPress={() => agregarStock('agua', 1)}>
-                <Text style={[styles.adminBtnText, { color: '#0284c7' }]}>+1</Text>
+              <TouchableOpacity style={[styles.adminBtn, { backgroundColor: isDark ? '#0c4a6e' : '#e0f2fe' }]} onPress={() => agregarStock('agua', 1)}>
+                <Text style={[styles.adminBtnText, { color: isDark ? '#38bdf8' : '#0284c7' }]}>+1</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.adminBtn, { backgroundColor: '#0ea5e9' }]} onPress={() => agregarStock('agua', 20)}>
                 <PackagePlus color="white" size={16} />
@@ -152,31 +156,31 @@ export default function InventoryScreen() {
         </View>
 
         {/* Tarjeta Gatorade */}
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1 }]}>
           <View style={styles.cardHeader}>
-            <View style={[styles.iconBox, { backgroundColor: '#fef3c7' }]}>
+            <View style={[styles.iconBox, { backgroundColor: isDark ? '#451a03' : '#fef3c7' }]}>
               <Zap color="#d97706" size={28} />
             </View>
             <View style={styles.cardInfo}>
               <View style={styles.itemTitleRow}>
-                <Text style={styles.itemName}>Gatorade</Text>
+                <Text style={[styles.itemName, { color: theme.text }]}>Gatorade</Text>
                 <View style={[styles.statusBadge, { backgroundColor: gatoradeStatus.bg }]}>
                   <Text style={[styles.statusBadgeText, { color: gatoradeStatus.text }]}>{gatoradeStatus.label}</Text>
                 </View>
               </View>
-              <Text style={styles.itemStock}>
-                {inventario?.gatorade_cantidad || 0} <Text style={styles.itemUnit}>unidades</Text>
+              <Text style={[styles.itemStock, { color: theme.text }]}>
+                {inventario?.gatorade_cantidad || 0} <Text style={[styles.itemUnit, { color: theme.textMuted }]}>unidades</Text>
               </Text>
             </View>
           </View>
 
           {isCreador && mostrarAjusteAdmin && (
-            <View style={styles.adminActionsRow}>
-              <TouchableOpacity style={[styles.adminBtn, { backgroundColor: '#fee2e2' }]} onPress={() => agregarStock('gatorade', -1)}>
-                <Text style={[styles.adminBtnText, { color: '#ef4444' }]}>-1</Text>
+            <View style={[styles.adminActionsRow, { borderTopColor: theme.border }]}>
+              <TouchableOpacity style={[styles.adminBtn, { backgroundColor: isDark ? '#450a0a' : '#fee2e2' }]} onPress={() => agregarStock('gatorade', -1)}>
+                <Text style={[styles.adminBtnText, { color: isDark ? '#fca5a5' : '#ef4444' }]}>-1</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.adminBtn, { backgroundColor: '#fef3c7' }]} onPress={() => agregarStock('gatorade', 1)}>
-                <Text style={[styles.adminBtnText, { color: '#d97706' }]}>+1</Text>
+              <TouchableOpacity style={[styles.adminBtn, { backgroundColor: isDark ? '#451a03' : '#fef3c7' }]} onPress={() => agregarStock('gatorade', 1)}>
+                <Text style={[styles.adminBtnText, { color: isDark ? '#fbbf24' : '#d97706' }]}>+1</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.adminBtn, { backgroundColor: '#d97706' }]} onPress={() => agregarStock('gatorade', 12)}>
                 <PackagePlus color="white" size={16} />
@@ -187,20 +191,26 @@ export default function InventoryScreen() {
         </View>
 
         {/* Mensaje de Política de Control de Stock */}
-        <View style={styles.noticeCard}>
+        <View style={[
+          styles.noticeCard,
+          isDark && { backgroundColor: '#064e3b', borderColor: '#047857' },
+        ]}>
           <View style={styles.noticeHeader}>
-            <PackageCheck color="#059669" size={22} />
-            <Text style={styles.noticeTitle}>Control de Entradas y Salidas</Text>
+            <PackageCheck color={isDark ? '#34d399' : '#059669'} size={22} />
+            <Text style={[styles.noticeTitle, isDark && { color: '#a7f3d0' }]}>Control de Entradas y Salidas</Text>
           </View>
-          <Text style={styles.noticeBody}>
+          <Text style={[styles.noticeBody, isDark && { color: '#6ee7b7' }]}>
             El stock se descuenta con cada venta. Para sumar botellas a esta sede, se debe recibir y confirmar el despacho enviado desde la matriz.
           </Text>
           <TouchableOpacity 
-            style={styles.noticeActionBtn} 
+            style={[
+              styles.noticeActionBtn,
+              isDark && { backgroundColor: theme.card, borderColor: '#10b981' },
+            ]} 
             onPress={() => router.push('/logistica_sede')}
           >
-            <Text style={styles.noticeActionText}>Ver Recepción de Entregas y Mermas</Text>
-            <ArrowRight color="#059669" size={18} />
+            <Text style={[styles.noticeActionText, isDark && { color: '#34d399' }]}>Ver Recepción de Entregas y Mermas</Text>
+            <ArrowRight color={isDark ? '#34d399' : '#059669'} size={18} />
           </TouchableOpacity>
         </View>
 
@@ -210,8 +220,8 @@ export default function InventoryScreen() {
             style={styles.emergencyToggleBtn}
             onPress={() => setMostrarAjusteAdmin(prev => !prev)}
           >
-            <ShieldAlert color="#64748b" size={18} />
-            <Text style={styles.emergencyToggleText}>
+            <ShieldAlert color={theme.textMuted} size={18} />
+            <Text style={[styles.emergencyToggleText, { color: theme.textMuted }]}>
               {mostrarAjusteAdmin ? 'Ocultar Ajustes de Emergencia (Creador)' : 'Habilitar Ajustes de Emergencia (Creador)'}
             </Text>
           </TouchableOpacity>
@@ -226,8 +236,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f8fafc' },
   scroll: { padding: 20, paddingBottom: 40 },
-  title: { fontSize: 28, fontWeight: '800', color: '#0f172a', marginBottom: 5 },
-  subtitle: { fontSize: 15, color: '#64748b', marginBottom: 25 },
+  title: { fontSize: 28, fontFamily: fonts.extraBold, color: '#0f172a', marginBottom: 5 },
+  subtitle: { fontSize: 15, fontFamily: fonts.regular, color: '#64748b', marginBottom: 25 },
   card: {
     backgroundColor: '#ffffff',
     borderRadius: 20,
@@ -253,11 +263,11 @@ const styles = StyleSheet.create({
   },
   cardInfo: { flex: 1 },
   itemTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  itemName: { fontSize: 18, fontWeight: '700', color: '#334155' },
+  itemName: { fontSize: 18, fontFamily: fonts.bold, color: '#334155' },
   statusBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12 },
-  statusBadgeText: { fontSize: 11, fontWeight: 'bold' },
-  itemStock: { fontSize: 24, fontWeight: '800', color: '#0f172a' },
-  itemUnit: { fontSize: 14, fontWeight: '600', color: '#94a3b8' },
+  statusBadgeText: { fontSize: 11, fontFamily: fonts.bold },
+  itemStock: { fontSize: 24, fontFamily: fonts.extraBold, color: '#0f172a' },
+  itemUnit: { fontSize: 14, fontFamily: fonts.semiBold, color: '#94a3b8' },
 
   adminActionsRow: {
     flexDirection: 'row',
@@ -276,7 +286,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  adminBtnText: { fontWeight: 'bold', fontSize: 14 },
+  adminBtnText: { fontFamily: fonts.bold, fontSize: 14 },
 
   noticeCard: {
     backgroundColor: '#ecfdf5',
@@ -287,8 +297,8 @@ const styles = StyleSheet.create({
     borderColor: '#a7f3d0',
   },
   noticeHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
-  noticeTitle: { fontSize: 16, fontWeight: 'bold', color: '#065f46' },
-  noticeBody: { fontSize: 13, color: '#047857', lineHeight: 18 },
+  noticeTitle: { fontSize: 16, fontFamily: fonts.bold, color: '#065f46' },
+  noticeBody: { fontSize: 13, fontFamily: fonts.regular, color: '#047857', lineHeight: 18 },
   noticeActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -301,7 +311,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#6ee7b7',
   },
-  noticeActionText: { color: '#065f46', fontWeight: 'bold', fontSize: 13 },
+  noticeActionText: { color: '#065f46', fontFamily: fonts.bold, fontSize: 13 },
 
   emergencyToggleBtn: {
     flexDirection: 'row',
@@ -311,5 +321,5 @@ const styles = StyleSheet.create({
     marginTop: 25,
     padding: 12,
   },
-  emergencyToggleText: { color: '#64748b', fontSize: 13, fontWeight: '600' },
+  emergencyToggleText: { color: '#64748b', fontSize: 13, fontFamily: fonts.semiBold },
 });

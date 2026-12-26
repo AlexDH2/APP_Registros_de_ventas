@@ -1,16 +1,17 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, TouchableOpacity } from 'react-native';
+import React, { useState, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ShoppingCart, Package, LogOut, MapPin, Truck, AlertTriangle, BarChart2, WifiOff, Droplets, Zap, RefreshCw, Clock, Ticket, X, Presentation, Settings, Boxes, UserPlus } from 'lucide-react-native';
-import { supabase } from '../lib/supabase';
+import { supabase, decrementarStockSedeSafe } from '../lib/supabase';
 import { getOfflineSales, syncOfflineSales, saveOfflineSale } from '../lib/offlineSync';
 import { fonts } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import ModalAjustes from '../components/ModalAjustes';
 import AnimatedButton from '../components/AnimatedButton';
 import { confirmAndLogout } from '../lib/auth';
+import { appAlert } from '../lib/alert';
 
 type LowStockAlert = {
   sede_nombre: string;
@@ -30,6 +31,7 @@ export default function HomeScreen() {
   const [offlineCount, setOfflineCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [fastSelling, setFastSelling] = useState(false);
+  const isFastSellingRef = useRef(false);
 
   const [stock, setStock] = useState({ agua: 0, gatorade: 0 });
   const [precios, setPrecios] = useState({ agua: 2, gatorade: 3 });
@@ -118,10 +120,18 @@ export default function HomeScreen() {
   const loadStockAndPrices = async () => {
     const savedSedeId = await AsyncStorage.getItem('sede_id');
     if (savedSedeId) {
-      const { data: inv } = await supabase.from('inventario_bebidas').select('agua_cantidad, gatorade_cantidad').eq('sede_id', parseInt(savedSedeId)).single();
+      const { data: inv } = await supabase
+        .from('inventario_bebidas')
+        .select('agua_cantidad, gatorade_cantidad')
+        .eq('sede_id', parseInt(savedSedeId))
+        .maybeSingle();
       if (inv) setStock({ agua: inv.agua_cantidad, gatorade: inv.gatorade_cantidad });
     }
-    const { data: config } = await supabase.from('configuracion_precios').select('precio_agua, precio_gatorade').single();
+    const { data: config } = await supabase
+      .from('configuracion_precios')
+      .select('precio_agua, precio_gatorade')
+      .limit(1)
+      .maybeSingle();
     if (config) setPrecios({ agua: config.precio_agua, gatorade: config.precio_gatorade });
   };
 
@@ -135,9 +145,9 @@ export default function HomeScreen() {
     const synced = await syncOfflineSales();
     setSyncing(false);
     if (synced > 0) {
-      Alert.alert('Éxito', `Se subieron ${synced} ventas pendientes a la nube.`);
+      appAlert('Éxito', `Se subieron ${synced} ventas pendientes a la nube.`);
     } else {
-      Alert.alert('Aviso', 'No se pudo sincronizar. Revisa tu conexión a Internet.');
+      appAlert('Aviso', 'No se pudo sincronizar. Revisa tu conexión a Internet.');
     }
     checkOfflineQueue();
     loadData();
@@ -171,9 +181,11 @@ export default function HomeScreen() {
   };
 
   const handleFastSale = async (tipo: 'agua' | 'gatorade') => {
-    if (tipo === 'agua' && stock.agua <= 0) return Alert.alert('Agotado', 'No te queda Agua');
-    if (tipo === 'gatorade' && stock.gatorade <= 0) return Alert.alert('Agotado', 'No te queda Gatorade');
+    if (isFastSellingRef.current || fastSelling) return;
+    if (tipo === 'agua' && stock.agua <= 0) return appAlert('Agotado', 'No te queda Agua');
+    if (tipo === 'gatorade' && stock.gatorade <= 0) return appAlert('Agotado', 'No te queda Gatorade');
 
+    isFastSellingRef.current = true;
     setFastSelling(true);
     try {
       const savedSedeId = await AsyncStorage.getItem('sede_id');
@@ -206,23 +218,8 @@ export default function HomeScreen() {
         setUltimasVentas(prev => [ventaCreada, ...prev.filter(v => v.id !== ventaCreada.id)].slice(0, 5));
       }
 
-      // Descontar inventario de forma atómica en Supabase
-      const { error: rpcError } = await supabase.rpc('decrementar_stock_sede', {
-        p_sede_id: sedeId,
-        p_agua: aguaV,
-        p_gatorade: gatV
-      });
-
-      if (rpcError) {
-        // Fallback de compatibilidad
-        const { data: inventario } = await supabase.from('inventario_bebidas').select('*').eq('sede_id', sedeId).single();
-        if (inventario) {
-          await supabase.from('inventario_bebidas').update({
-            agua_cantidad: Math.max(0, inventario.agua_cantidad - aguaV),
-            gatorade_cantidad: Math.max(0, inventario.gatorade_cantidad - gatV)
-          }).eq('id', inventario.id);
-        }
-      }
+      // Descontar inventario de forma atómica con fallback seguro
+      await decrementarStockSedeSafe(sedeId, aguaV, gatV);
       setStock(prev => ({ agua: Math.max(0, prev.agua - aguaV), gatorade: Math.max(0, prev.gatorade - gatV) }));
       loadUltimasVentas();
     } catch (e) {
@@ -250,12 +247,16 @@ export default function HomeScreen() {
           imageUri: null
         });
 
-        setStock(prev => ({ agua: prev.agua - aguaV, gatorade: prev.gatorade - gatV }));
+        setStock(prev => ({
+          agua: Math.max(0, prev.agua - aguaV),
+          gatorade: Math.max(0, prev.gatorade - gatV),
+        }));
         checkOfflineQueue();
       } catch (offlineErr) {
-        Alert.alert('Error', 'No se pudo procesar la venta rápida');
+        appAlert('Error', 'No se pudo procesar la venta rápida');
       }
     } finally {
+      isFastSellingRef.current = false;
       setFastSelling(false);
     }
   };
@@ -302,9 +303,9 @@ export default function HomeScreen() {
 
     if (direccion === 'agua_a_gatorade') {
       if (stock.gatorade <= 0) {
-        return Alert.alert('Stock Agotado', 'No te queda Gatorade en stock para realizar el cambio.');
+        return appAlert('Stock Agotado', 'No te queda Gatorade en stock para realizar el cambio.');
       }
-      Alert.alert(
+      appAlert(
         '¿Cambiar Agua por Gatorade?',
         `Venta #${venta.id} (${hora})\n\nEl alumno devuelve el Agua y se lleva un Gatorade.\n\n• Cobrar al alumno: +S/ ${diff.toFixed(2)} en efectivo\n• Stock: Se suma +1 Agua y se descuenta -1 Gatorade`,
         [
@@ -317,9 +318,9 @@ export default function HomeScreen() {
       );
     } else {
       if (stock.agua <= 0) {
-        return Alert.alert('Stock Agotado', 'No te queda Agua en stock para realizar el cambio.');
+        return appAlert('Stock Agotado', 'No te queda Agua en stock para realizar el cambio.');
       }
-      Alert.alert(
+      appAlert(
         '¿Cambiar Gatorade por Agua?',
         `Venta #${venta.id} (${hora})\n\nEl alumno devuelve el Gatorade y se lleva un Agua.\n\n• Devolver al alumno: S/ ${diff.toFixed(2)}\n• Stock: Se suma +1 Gatorade y se descuenta -1 Agua`,
         [
@@ -368,7 +369,7 @@ export default function HomeScreen() {
           .from('inventario_bebidas')
           .select('*')
           .eq('sede_id', sedeId)
-          .single();
+          .maybeSingle();
 
         if (inv) {
           await supabase
@@ -387,7 +388,7 @@ export default function HomeScreen() {
 
         setUltimasVentas(prev => prev.map(v => v.id === venta.id ? updatedVenta : v));
 
-        Alert.alert(
+        appAlert(
           '¡Cambio Registrado con Éxito!',
           `✅ Se ajustó el stock (+1 Agua, -1 Gatorade).\n\n💵 COBRASTE S/ ${diff.toFixed(2)} ADICIONAL AL ALUMNO.`
         );
@@ -415,7 +416,7 @@ export default function HomeScreen() {
           .from('inventario_bebidas')
           .select('*')
           .eq('sede_id', sedeId)
-          .single();
+          .maybeSingle();
 
         if (inv) {
           await supabase
@@ -434,13 +435,13 @@ export default function HomeScreen() {
 
         setUltimasVentas(prev => prev.map(v => v.id === venta.id ? updatedVenta : v));
 
-        Alert.alert(
+        appAlert(
           '¡Cambio Registrado con Éxito!',
           `✅ Se ajustó el stock (-1 Agua, +1 Gatorade).\n\n💵 DEVUELVE S/ ${diff.toFixed(2)} AL ALUMNO.`
         );
       }
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'No se pudo realizar el cambio');
+      appAlert('Error', e.message || 'No se pudo realizar el cambio');
     } finally {
       setSwappingId(null);
     }

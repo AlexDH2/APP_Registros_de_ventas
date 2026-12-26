@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import { decode } from 'base64-arraybuffer';
 import { supabase } from './supabase';
 
 type OfflineSale = {
@@ -15,7 +17,7 @@ type OfflineSale = {
   descripcion: string;
   vendedor: string;
   estado: string;
-  imageUri: string | null; // Local file URI
+  imageUri: string | null; // Local file URI or data URI on Web
 };
 
 export const saveOfflineSale = async (sale: Omit<OfflineSale, 'id'>) => {
@@ -23,9 +25,9 @@ export const saveOfflineSale = async (sale: Omit<OfflineSale, 'id'>) => {
     const queueJson = await AsyncStorage.getItem('offline_sales_queue');
     const queue: OfflineSale[] = queueJson ? JSON.parse(queueJson) : [];
     
-    let localUri = null;
-    if (sale.imageUri) {
-      // Copy the image to a permanent document directory so it doesn't get wiped from cache
+    let localUri: string | null = sale.imageUri || null;
+    if (sale.imageUri && Platform.OS !== 'web' && FileSystem.documentDirectory) {
+      // Copy the image to a permanent document directory on native so it doesn't get wiped from cache
       const fileName = `offline_${Date.now()}.jpg`;
       localUri = `${FileSystem.documentDirectory}${fileName}`;
       await FileSystem.copyAsync({
@@ -53,7 +55,7 @@ export const getOfflineSales = async (): Promise<OfflineSale[]> => {
   try {
     const queueJson = await AsyncStorage.getItem('offline_sales_queue');
     return queueJson ? JSON.parse(queueJson) : [];
-  } catch (error) {
+  } catch {
     return [];
   }
 };
@@ -70,19 +72,20 @@ export const syncOfflineSales = async () => {
       let publicUrl = null;
 
       if (sale.imageUri) {
-        // We need to read the file as base64 to upload
-        const base64 = await FileSystem.readAsStringAsync(sale.imageUri, { encoding: FileSystem.EncodingType.Base64 });
         const filePath = `${sale.sede_id}/captura_offline_${sale.id}.jpg`;
-        
-        // Uint8Array conversion not available easily in standard RN without buffer, but supabase accepts base64 via decode in base64-arraybuffer
-        // Wait, the caller (sale.tsx) used: `import { decode } from 'base64-arraybuffer'`
-        // For here, we'll just require it or export a function to do it.
-        // Let's use decode.
-        const { decode } = require('base64-arraybuffer');
-        
+        let uploadBytes: ArrayBuffer | Blob;
+
+        if (Platform.OS === 'web') {
+          const resp = await fetch(sale.imageUri);
+          uploadBytes = await resp.blob();
+        } else {
+          const base64 = await FileSystem.readAsStringAsync(sale.imageUri, { encoding: FileSystem.EncodingType.Base64 });
+          uploadBytes = decode(base64);
+        }
+
         const { error: uploadError } = await supabase.storage
           .from('comprobantes')
-          .upload(filePath, decode(base64), { contentType: 'image/jpeg' });
+          .upload(filePath, uploadBytes, { contentType: 'image/jpeg' });
           
         if (uploadError) throw uploadError;
         
@@ -110,18 +113,18 @@ export const syncOfflineSales = async () => {
 
       // Update inventory (since offline sales bypassed it)
       if (sale.agua_vendida > 0 || sale.gatorade_vendida > 0) {
-        const { data: inv } = await supabase.from('inventario_bebidas').select('*').eq('sede_id', sale.sede_id).single();
+        const { data: inv } = await supabase.from('inventario_bebidas').select('*').eq('sede_id', sale.sede_id).maybeSingle();
         if (inv) {
           await supabase.from('inventario_bebidas').update({
-            agua_cantidad: inv.agua_cantidad - sale.agua_vendida,
-            gatorade_cantidad: inv.gatorade_cantidad - sale.gatorade_vendida
+            agua_cantidad: Math.max(0, inv.agua_cantidad - sale.agua_vendida),
+            gatorade_cantidad: Math.max(0, inv.gatorade_cantidad - sale.gatorade_vendida)
           }).eq('id', inv.id);
         }
       }
 
       // Success! Remove from queue and delete local file
       remainingQueue = remainingQueue.filter(s => s.id !== sale.id);
-      if (sale.imageUri) {
+      if (sale.imageUri && Platform.OS !== 'web') {
         await FileSystem.deleteAsync(sale.imageUri, { idempotent: true });
       }
       syncedCount++;

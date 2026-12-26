@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   RefreshControl,
   Platform,
   useWindowDimensions,
@@ -50,8 +49,11 @@ import AuditoriaVentas from '../../components/entradas/admin/AuditoriaVentas';
 import ModalConfigEvento from '../../components/entradas/admin/ModalConfigEvento';
 import ModalVerComprobante from '../../components/entradas/admin/ModalVerComprobante';
 import { ModalDescargarReporte } from '../../components/entradas/ModalDescargarReporte';
+import { appAlert } from '../../lib/alert';
+import { useRequireRole } from '../../lib/auth';
 
 export default function AdminEventosEntradasScreen() {
+  const { authorized } = useRequireRole(['CREADOR', 'ADMIN'], 'Acceso exclusivo para el Administrador.');
   const { theme } = useAppTheme();
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -119,7 +121,7 @@ export default function AdminEventosEntradasScreen() {
       await cargarDatosEventoEspecifico(seleccionado);
     } catch (e: any) {
       console.error('Error al cargar datos en panel de administración:', e);
-      Alert.alert(
+      appAlert(
         'Aviso de Conexión',
         'No se pudieron cargar los datos de administración de eventos.'
       );
@@ -130,9 +132,11 @@ export default function AdminEventosEntradasScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      cargarDatos();
+      if (authorized) {
+        cargarDatos();
+      }
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    }, [authorized])
   );
 
   const handleSeleccionarEventoHistorial = async (ev: Evento) => {
@@ -141,7 +145,7 @@ export default function AdminEventosEntradasScreen() {
       setLoading(true);
       await cargarDatosEventoEspecifico(ev);
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'No se pudieron cargar las ventas de este evento.');
+      appAlert('Error', err?.message || 'No se pudieron cargar las ventas de este evento.');
     } finally {
       setLoading(false);
     }
@@ -178,18 +182,18 @@ export default function AdminEventosEntradasScreen() {
           yape_titular: datos.yape_titular,
           yape_imagen_url: datos.yape_imagen_url,
         });
-        Alert.alert(
+        appAlert(
           '¡Nuevo Evento Activado!',
           `"${nuevo.nombre}" ya está ACTIVO en la Boletería y en la Web Pública de padres (iniciando desde el Ticket #1).`
         );
         await cargarDatos(nuevo.id);
       } else {
         const actualizado = await guardarConfiguracionEvento(datos);
-        Alert.alert('Éxito', 'Configuración del evento guardada en la base de datos.');
+        appAlert('Éxito', 'Configuración del evento guardada en la base de datos.');
         await cargarDatos(actualizado.id);
       }
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'No se pudo guardar la configuración.');
+      appAlert('Error', err.message || 'No se pudo guardar la configuración.');
     }
   };
 
@@ -198,13 +202,13 @@ export default function AdminEventosEntradasScreen() {
       try {
         setLoading(true);
         await activarEvento(ev.id);
-        Alert.alert(
+        appAlert(
           'Evento Reactivado',
           `"${ev.nombre}" volvió a estar ACTIVO en la Boletería y en la Web de padres.`
         );
         await cargarDatos(ev.id);
       } catch (err: any) {
-        Alert.alert('Error', err?.message || 'No se pudo reactivar el evento.');
+        appAlert('Error', err?.message || 'No se pudo reactivar el evento.');
       } finally {
         setLoading(false);
       }
@@ -220,7 +224,7 @@ export default function AdminEventosEntradasScreen() {
         ejecutar();
       }
     } else {
-      Alert.alert(
+      appAlert(
         'Reactivar Evento',
         `¿Deseas reactivar "${ev.nombre}"? El evento activo actual pasará a estado FINALIZADO.`,
         [
@@ -234,20 +238,20 @@ export default function AdminEventosEntradasScreen() {
   const handleAnularVenta = async (ventaId: number, motivo: string) => {
     try {
       await anularVentaEntrada(ventaId, motivo);
-      Alert.alert('Venta Anulada', 'Los boletos han sido anulados correctamente.');
+      appAlert('Venta Anulada', 'Los boletos han sido anulados correctamente.');
       await cargarDatos(evento?.id);
     } catch (err: any) {
-      Alert.alert('Error al anular', err.message || 'No se pudo anular la venta.');
+      appAlert('Error al anular', err.message || 'No se pudo anular la venta.');
     }
   };
 
   const handleAbrirModalReporte = () => {
     if (!evento) {
-      Alert.alert('Aviso', 'Selecciona un evento primero para exportar sus ventas.');
+      appAlert('Aviso', 'Selecciona un evento primero para exportar sus ventas.');
       return;
     }
     if (ventas.length === 0) {
-      Alert.alert(
+      appAlert(
         'Sin Ventas',
         `No hay ventas de entradas registradas para el evento "${evento.nombre}".`
       );
@@ -264,7 +268,7 @@ export default function AdminEventosEntradasScreen() {
       setModalReporteVisible(false);
     } catch (error: any) {
       console.error('Error al exportar ventas:', error);
-      Alert.alert('Error', error?.message || 'No se pudo generar el archivo.');
+      appAlert('Error', error?.message || 'No se pudo generar el archivo.');
     } finally {
       setExportandoExcel(false);
     }
@@ -274,6 +278,15 @@ export default function AdminEventosEntradasScreen() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
   const totalEntradasVendidas = metricas.globalEntradas || ventas.filter((v) => v.estado !== 'ANULADA').reduce((acc, v) => acc + (Number(v.cantidad) || 1), 0);
+
+  if (authorized === null) {
+    return (
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </SafeAreaView>
+    );
+  }
+  if (!authorized) return null;
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>

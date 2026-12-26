@@ -7,7 +7,6 @@ import {
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   ScrollView,
   Image,
 } from 'react-native';
@@ -34,6 +33,7 @@ import { fonts } from '../../../theme';
 import AnimatedButton from '../../AnimatedButton';
 import { supabase } from '../../../lib/supabase';
 import { uploadImagenYape } from '../../../lib/entradasService';
+import { appAlert } from '../../../lib/alert';
 
 interface ModalConfigEventoProps {
   visible: boolean;
@@ -115,7 +115,7 @@ export default function ModalConfigEvento({
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permiso Denegado', 'Necesitas permiso a la galería para subir la imagen de Yape.');
+        appAlert('Permiso Denegado', 'Necesitas permiso a la galería para subir la imagen de Yape.');
         return;
       }
 
@@ -131,7 +131,7 @@ export default function ModalConfigEvento({
       }
     } catch (err) {
       console.warn('Error al elegir imagen de Yape:', err);
-      Alert.alert('Error', 'No se pudo seleccionar la imagen.');
+      appAlert('Error', 'No se pudo seleccionar la imagen.');
     }
   };
 
@@ -167,13 +167,13 @@ export default function ModalConfigEvento({
 
   const handleGuardar = async () => {
     if (!nombre.trim()) {
-      Alert.alert('Campo requerido', 'Por favor ingresa el nombre del evento.');
+      appAlert('Campo requerido', 'Por favor ingresa el nombre del evento.');
       return;
     }
 
     const precioNum = parseFloat(precio);
     if (isNaN(precioNum) || precioNum <= 0) {
-      Alert.alert(
+      appAlert(
         'Precio inválido',
         'El precio de la entrada debe ser un número positivo (ej. 15.00).'
       );
@@ -182,7 +182,7 @@ export default function ModalConfigEvento({
 
     const aforoNum = aforo.trim() ? parseInt(aforo, 10) : null;
     if (aforo.trim() && (isNaN(aforoNum!) || aforoNum! <= 0)) {
-      Alert.alert('Aforo inválido', 'El aforo máximo debe ser un número entero mayor a 0.');
+      appAlert('Aforo inválido', 'El aforo máximo debe ser un número entero mayor a 0.');
       return;
     }
 
@@ -208,7 +208,7 @@ export default function ModalConfigEvento({
       });
       onClose();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'No se pudo guardar la configuración.');
+      appAlert('Error', err.message || 'No se pudo guardar la configuración.');
     } finally {
       setGuardando(false);
     }

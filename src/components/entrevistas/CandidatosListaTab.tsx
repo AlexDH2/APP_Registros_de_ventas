@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ScrollView,
   Share,
-  Alert,
 } from 'react-native';
 import {
   Users,
@@ -29,6 +28,7 @@ import {
 import { fonts } from '../../theme';
 import { supabase } from '../../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { appAlert } from '../../lib/alert';
 
 interface Props {
   candidatos: CandidatoStaff[];
@@ -141,13 +141,13 @@ export default function CandidatosListaTab({
       }
 
       const sedesTexto = sedesParaAsignar.map((s) => s.nombre).join(', ');
-      Alert.alert(
+      appAlert(
         '¡Auxiliar Asignado con Éxito!',
         `Se ha creado la cuenta de acceso para ${candidato.nombre}.\n\n• Modalidad: ${modalidad === 'VERANO' ? '☀️ Temporada Verano' : '⚡ Ingreso Inmediato'}\n• Sedes: ${sedesTexto}\n• Usuario: @${cleanUsername}\n• Contraseña: ${cleanPassword}\n\nEl auxiliar ya puede iniciar sesión en la app.`
       );
     } catch (err: any) {
       console.error('Error al contratar auxiliar:', err);
-      Alert.alert('Error', err?.message || 'No se pudo crear la cuenta del auxiliar.');
+      appAlert('Error', err?.message || 'No se pudo crear la cuenta del auxiliar.');
     } finally {
       setContratandoId(null);
     }
@@ -155,7 +155,7 @@ export default function CandidatosListaTab({
 
   const promptContratarModalidad = (candidato: CandidatoStaff, modalidad: 'INMEDIATO' | 'VERANO') => {
     const modTexto = modalidad === 'VERANO' ? '☀️ TEMPORADA DE VERANO' : '⚡ INGRESO INMEDIATO';
-    Alert.alert(
+    appAlert(
       `¿Asignar como Auxiliar Deportivo?`,
       `Se creará una cuenta para ${candidato.nombre} con modalidad ${modTexto}.\n\nSe le asignarán automáticamente las sedes de sus turnos entrevistados.`,
       [
@@ -184,7 +184,7 @@ export default function CandidatosListaTab({
   // Exportar todos los candidatos a Excel (.csv con UTF-8 BOM)
   const handleExportarExcel = async () => {
     if (candidatos.length === 0) {
-      Alert.alert('Sin Datos', 'No hay candidatos registrados para exportar.');
+      appAlert('Sin Datos', 'No hay candidatos registrados para exportar.');
       return;
     }
 
@@ -205,17 +205,17 @@ export default function CandidatosListaTab({
           UTI: 'public.comma-separated-values-text',
         });
       } else {
-        Alert.alert('Exportado', `Archivo guardado en: ${fileUri}`);
+        appAlert('Exportado', `Archivo guardado en: ${fileUri}`);
       }
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'No se pudo generar el archivo Excel.');
+      appAlert('Error', err.message || 'No se pudo generar el archivo Excel.');
     } finally {
       setExportando(false);
     }
   };
 
   const handleConfirmarEliminar = (candidato: CandidatoStaff) => {
-    Alert.alert(
+    appAlert(
       'Eliminar Postulante',
       `¿Estás seguro de eliminar el registro de ${candidato.nombre}?`,
       [
@@ -230,7 +230,7 @@ export default function CandidatosListaTab({
   };
 
   const handleConfirmarLimpiarTodos = () => {
-    Alert.alert(
+    appAlert(
       'Limpiar Todo el Historial',
       'Esta acción eliminará permanentemente todas las fichas de postulantes registradas en el dispositivo.',
       [

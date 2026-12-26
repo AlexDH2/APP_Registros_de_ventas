@@ -6,12 +6,10 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Modal,
   TextInput,
-  Image,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,6 +31,7 @@ import {
 import { fonts } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import ModalAjustes from '../components/ModalAjustes';
+import LocalQrCode from '../components/LocalQrCode';
 import {
   Evento,
   VentaEntrada,
@@ -55,6 +54,7 @@ import CuadreCajaTab from '../components/entradas/CuadreCajaTab';
 import VentaExitosaModal from '../components/entradas/VentaExitosaModal';
 import ModalVerComprobante from '../components/entradas/admin/ModalVerComprobante';
 import { ModalDescargarReporte } from '../components/entradas/ModalDescargarReporte';
+import { appAlert } from '../lib/alert';
 
 export default function EntradasVentaScreen() {
   const { theme } = useAppTheme();
@@ -158,7 +158,7 @@ export default function EntradasVentaScreen() {
       }
     } catch (e: any) {
       console.error('Error al cargar datos de entradas:', e);
-      Alert.alert(
+      appAlert(
         'Aviso de Conexión',
         'No se pudo conectar con el módulo de entradas. Asegúrate de haber ejecutado el script SQL en Supabase.'
       );
@@ -188,7 +188,7 @@ export default function EntradasVentaScreen() {
         setTodasVentas(tv || []);
       }
     } catch (err: any) {
-      Alert.alert('Error al emitir boletos', err.message || 'No se pudo registrar la venta.');
+      appAlert('Error al emitir boletos', err.message || 'No se pudo registrar la venta.');
     } finally {
       setProcesando(false);
       isSavingRef.current = false;
@@ -221,12 +221,12 @@ export default function EntradasVentaScreen() {
 
   const handleAbrirModalReporte = () => {
     if (!evento) {
-      Alert.alert('Aviso', 'No hay un evento activo seleccionado.');
+      appAlert('Aviso', 'No hay un evento activo seleccionado.');
       return;
     }
     const listaParaExportar = todasVentas.length > 0 ? todasVentas : misVentas;
     if (listaParaExportar.length === 0) {
-      Alert.alert('Sin Ventas', 'Aún no hay ventas registradas para este evento.');
+      appAlert('Sin Ventas', 'Aún no hay ventas registradas para este evento.');
       return;
     }
     setModalReporteVisible(true);
@@ -241,7 +241,7 @@ export default function EntradasVentaScreen() {
       setModalReporteVisible(false);
     } catch (err: any) {
       console.error('Error al exportar reporte:', err);
-      Alert.alert('Error', err?.message || 'No se pudo generar el archivo.');
+      appAlert('Error', err?.message || 'No se pudo generar el archivo.');
     } finally {
       setExportandoExcel(false);
     }
@@ -562,15 +562,7 @@ export default function EntradasVentaScreen() {
 
             {/* Código QR grande para escanear */}
             <View style={{ alignItems: 'center', backgroundColor: '#ffffff', padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 12 }}>
-              <Image
-                source={{
-                  uri: `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=${encodeURIComponent(
-                    'https://web-entradas.vercel.app'
-                  )}`,
-                }}
-                style={{ width: 220, height: 220, borderRadius: 8 }}
-                resizeMode="contain"
-              />
+              <LocalQrCode value="https://web-entradas.vercel.app" size={220} />
               <Text style={{ fontSize: 11, fontFamily: fonts.regular, color: '#64748b', marginTop: 8 }}>
                 https://web-entradas.vercel.app
               </Text>
@@ -589,7 +581,7 @@ export default function EntradasVentaScreen() {
                     setUrlCopiada(true);
                     setTimeout(() => setUrlCopiada(false), 2000);
                   } else {
-                    Alert.alert('Enlace Web', url);
+                    appAlert('Enlace Web', url);
                   }
                 }}
               >
